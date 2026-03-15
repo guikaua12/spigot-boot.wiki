@@ -122,7 +122,7 @@ The default value string is not used directly as the parameter value. It is pass
 
 ## Permission checking happens before argument binding
 
-When a route has a `@Permission`, the permission is checked before any argument resolution. This means the sender gets a clean "no permission" message rather than a confusing "missing argument" or "invalid value" message for a command they cannot use anyway. It also means tab completions for gated routes are excluded entirely, as documented in [Tab Completion Explained](TabCompletionExplained.md#permission-gated-completions).
+When a route has a `@Permission`, the permission is checked before any argument resolution. This means the sender gets a clean "no permission" message rather than a confusing "missing argument" or "invalid value" message for a command they cannot use anyway. It also means tab completions for gated routes are excluded entirely, as documented in [Tab Completion Explained](Commands_TabCompletionExplained.md#permission-gated-completions).
 
 ## Interceptor `after` failures do not stop other interceptors
 
@@ -130,4 +130,4 @@ If an interceptor's `after()` hook throws an exception, the remaining `after()` 
 
 ## Cooldowns are non-consuming on failure
 
-As documented in [Cooldowns Explained](CooldownsExplained.md#non-consuming-semantics), binding failures, handler exceptions, and after-phase errors do not consume the cooldown. The sender can retry immediately. This is a deliberate design choice -- punishing senders for server-side errors or input validation failures would be poor UX.
+As documented in [Cooldowns Explained](Commands_CooldownsExplained.md#non-consuming-semantics), binding failures, handler exceptions, and after-phase errors do not consume the cooldown. The sender can retry immediately. This is a deliberate design choice -- punishing senders for server-side errors or input validation failures would be poor UX.

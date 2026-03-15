@@ -111,7 +111,7 @@ This is the module most Spigot plugin developers should depend on. It transitive
 
 ### `spigot-boot-commands-config-spigot` -- the config bridge (optional)
 
-An optional module that lets command annotation values reference Spigot Boot config files using `${configName:path.to.value}` syntax. Without this module, `${...}` in annotation strings is treated as literal text. See [Text Customization Explained](TextCustomizationExplained.md#config-bridge) for details.
+An optional module that lets command annotation values reference Spigot Boot config files using `${configName:path.to.value}` syntax. Without this module, `${...}` in annotation strings is treated as literal text. See [Text Customization Explained](Commands_TextCustomizationExplained.md#config-bridge) for details.
 
 ## Annotation reference
 

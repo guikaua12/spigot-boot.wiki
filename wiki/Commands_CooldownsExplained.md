@@ -114,7 +114,7 @@ public class AdminCommand {
 - `/admin ban` has a 5-minute cooldown (method-level override).
 - `/admin info` has a 10-second cooldown (inherited from the class).
 
-See [Interceptors Explained](InterceptorsExplained.md#scoping-rules-for-annotation-interceptors) for the full scoping model -- `@Cooldown` follows the same rules as any annotation interceptor.
+See [Interceptors Explained](Commands_InterceptorsExplained.md#scoping-rules-for-annotation-interceptors) for the full scoping model -- `@Cooldown` follows the same rules as any annotation interceptor.
 
 ## Non-consuming semantics
 
@@ -147,10 +147,10 @@ public class CustomMessages extends DefaultCommandMessages {
 }
 ```
 
-See [Messages Explained](MessagesExplained.md) for the full customization model.
+See [Messages Explained](Commands_MessagesExplained.md) for the full customization model.
 
 ## `@Cooldown` is an annotation interceptor
 
 Under the hood, `@Cooldown` is meta-annotated with `@CommandInterceptedBy(CommandCooldownInterceptor.class)`. The `CommandCooldownInterceptor` runs at `Integer.MIN_VALUE` order, making it the first annotation interceptor to execute. This is intentional -- cooldowns should gate execution before any other annotation interceptor does work.
 
-Because it is a standard annotation interceptor, it follows all the same rules documented in [Interceptors Explained](InterceptorsExplained.md): forward execution in `before`, reverse in `after` and `onError`, and nearest-scope-wins for scoping.
+Because it is a standard annotation interceptor, it follows all the same rules documented in [Interceptors Explained](Commands_InterceptorsExplained.md): forward execution in `before`, reverse in `after` and `onError`, and nearest-scope-wins for scoping.
