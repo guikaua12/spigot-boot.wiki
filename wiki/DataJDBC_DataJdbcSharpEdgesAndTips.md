@@ -3,18 +3,6 @@
 This page collects practical caveats, common mistakes, and gotchas that don't fit neatly into feature pages but will
 save you debugging time when you encounter them.
 
-## No Derived Query Methods
-
-There are no derived query methods. `findByNameAndLevelGreaterThan` does not exist and will not be auto-generated. Every
-query must be explicit, either via `@Query` with raw SQL, or via the fluent `select()` query builder in a `default`
-method.
-
-Repository validation at startup enforces this: any non-`default` method on a repository interface that is not inherited
-from `JdbcRepository`/`Repository` and is not annotated with `@Query` will cause startup to fail with a validation
-error.
-
-This is a feature, not a limitation. Your queries are always visible, auditable, and exactly what they look like.
-
 ## No @ManyToMany
 
 There is no `@ManyToMany` annotation. Create a physical intermediary entity with its own table and repository.
@@ -41,8 +29,8 @@ This is intentional, it makes query patterns obvious at the call site.
 ## No Async Repositories
 
 Repositories are synchronous. There is no `CompletableFuture<Player>`, no async variant, no reactive layer. Async
-belongs in your service/command layer using Bukkit schedulers (`BukkitScheduler.runTaskAsynchronously()`). Run your
-repository calls on an async Bukkit thread, then switch back to the main thread to do work with the results.
+belongs in your service/command layer. Run repository calls off the main thread using a `CompletableFuture` backed by
+an `ExecutorService`, then handle the result back on the appropriate thread.
 
 ## FK Column Update Behavior
 
@@ -133,25 +121,6 @@ implementations causes a startup error. Multiple implementations also cause a st
 database configurations (e.g., a main database and an audit database), they cannot both implement `PersistenceConfig` ,
 the current design supports one JDBC data source per plugin context.
 
-## JdbcSchemaOptions Must Use context.registerBean()
-
-`JdbcSchemaOptions` cannot be declared as a regular `@Bean` in a `@Configuration` class. It must be registered via
-`context.registerBean()` during the `MODULES` lifecycle phase, before `DataJdbcModule` runs its startup sequence:
-
-```java
-// Correct
-context.registerBean(new JdbcSchemaOptions(false, false));
-
-// Wrong, @Bean is processed after DataJdbcModule.onInitialize()
-@Bean
-public JdbcSchemaOptions jdbcSchemaOptions() {
-    return new JdbcSchemaOptions(false, false);
-}
-```
-
-If you declare it as `@Bean`, the module may run before the bean is available and auto-DDL will run with the default
-settings regardless.
-
 ## Repository Interface Method Rules
 
 Every method on a repository interface must be one of:
@@ -206,10 +175,3 @@ named `player_name` in the database (via `@Column("player_name")`), the correct 
 
 This distinction matters when your field and column names differ. Always check your `@Column` annotations when debugging
 unexpected query results.
-
-## Module Class Must Not Have Component Stereotypes
-
-`DataJdbcModule` (and any custom Spigot Boot module classes) must not be annotated with `@Component` or any stereotype
-annotation. Modules are discovered and instantiated through the module system, not the component scanner. Annotating a
-module class with `@Component` causes it to be instantiated twice, once by the module system and once by the component
-scanner, which produces a duplicate bean registration error at startup.
