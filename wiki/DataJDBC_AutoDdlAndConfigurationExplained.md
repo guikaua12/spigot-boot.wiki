@@ -21,7 +21,7 @@ public class Player {
 }
 ```
 
-The above entity generates this DDL on startup:
+The above entity would generate this DDL on startup when auto-DDL is enabled:
 
 ```sql
 CREATE TABLE IF NOT EXISTS "players" (
@@ -33,24 +33,97 @@ CREATE TABLE IF NOT EXISTS "players" (
 )
 ```
 
-No manual schema file, no Liquibase, no Flyway. The framework reads your annotations and creates the tables it needs.
+Auto-DDL is provided as a convenience for early prototyping. **For any plugin you intend to ship or maintain, you should disable it and manage your schema yourself.**
 
-## Why?
+## Why Not Auto-DDL
 
-Plugin development benefits from a tight feedback loop. Creating SQL files to maintain alongside your Java entities is
-friction that slows iteration. During development, adding a `@Column` should be enough to make the column appear in the
-database on the next run.
+Auto-DDL creates tables on startup from your entity annotations. It sounds convenient, but the tradeoff is poor for anything beyond a throwaway prototype:
 
-Auto-DDL is non-destructive: it only ever creates tables that don't exist. It never drops a column, renames a table, or
-alters existing schema. This means it is also safe to leave enabled in production for the common case of adding new
-entities in a plugin update, the new tables appear automatically, and existing tables are untouched.
+- **It only creates, never alters.** Add a `@Column`, and nothing happens to an existing table. The column exists in Java but not in the database. Your code silently breaks at runtime.
+- **It hides your schema.** There is no authoritative SQL file describing your database. When something goes wrong in production, you have to reverse-engineer the schema from Java annotations and whatever tables happen to exist.
+- **It makes migrations invisible.** Real plugins evolve: columns are renamed, tables are split, indexes are added. Auto-DDL has no concept of versions or change history. Every non-trivial schema change requires manual intervention anyway — you might as well own the schema from the start.
+- **It gives a false sense of safety.** Because auto-DDL is non-destructive, it feels safe to leave on. But "non-destructive" means it also does nothing useful after the first run, making it misleading rather than helpful.
 
-When your schema requirements become more complex, adding indexes, altering columns, foreign key constraints, you take
-over that migration work yourself. Auto-DDL gets you started; it does not replace a real migration strategy.
+The right time to lean on auto-DDL is during initial development when you are still figuring out your data model and have no real data to protect. As soon as the schema stabilises, replace it with an explicit approach.
 
-## What Gets Generated
+## Preferred Alternatives
 
-For each `@Table` entity class discovered in your plugin's base package, the `DdlGenerator` produces:
+### Manual SQL Scripts
+
+The simplest approach is to maintain a `schema.sql` file in your plugin's resources and execute it on startup yourself. You keep full control of exactly what runs.
+
+```
+src/main/resources/
+  schema.sql
+```
+
+```sql
+-- schema.sql
+CREATE TABLE IF NOT EXISTS players (
+    id      VARCHAR(36) NOT NULL,
+    name    TEXT        NOT NULL,
+    level   INTEGER     NOT NULL DEFAULT 0,
+    guild_id VARCHAR(36),
+    PRIMARY KEY (id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_players_guild ON players (guild_id);
+```
+
+Execute it during plugin startup:
+
+```java
+try (InputStream in = getClass().getResourceAsStream("/schema.sql");
+     Statement stmt = connection.createStatement()) {
+    String sql = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+    stmt.execute(sql);
+}
+```
+
+`CREATE TABLE IF NOT EXISTS` is idempotent, so running it every startup is safe. For schema changes across plugin versions, add versioned migration scripts (`v2.sql`, `v3.sql`) and track which ones have been applied in a simple `schema_version` table.
+
+### Flyway
+
+[Flyway](https://flywaydb.org/) is a migration library that applies versioned SQL scripts in order and tracks which have run. It is lightweight and has no external dependencies beyond its own jar.
+
+```
+src/main/resources/db/migration/
+  V1__create_players.sql
+  V2__add_players_guild_index.sql
+  V3__add_players_last_seen.sql
+```
+
+```java
+Flyway flyway = Flyway.configure()
+    .dataSource(jdbcUrl, username, password)
+    .locations("classpath:db/migration")
+    .load();
+flyway.migrate();
+```
+
+Flyway stores a `flyway_schema_history` table in the database. On each startup it checks which scripts have already been applied and runs only the new ones. Schema changes across plugin versions become explicit, ordered, and auditable.
+
+### Liquibase
+
+[Liquibase](https://www.liquibase.org/) offers the same version-controlled migration approach as Flyway, with changelog files in SQL, XML, YAML, or JSON. It is more flexible but heavier. For most Spigot plugins, Flyway is the better fit.
+
+## Disabling Auto-DDL
+
+Disable auto-DDL before using any of the alternatives above by exposing a `JdbcSchemaOptions` bean from a `@Configuration` class:
+
+```java
+@Configuration
+public class DatabaseConfiguration {
+    @Bean
+    public JdbcSchemaOptions jdbcSchemaOptions() {
+        return new JdbcSchemaOptions(false, false);
+    }
+}
+```
+
+## What Auto-DDL Generates (Reference)
+
+If you are using auto-DDL during prototyping it helps to understand what it produces. For each `@Table` entity class discovered in your plugin's base package, the `DdlGenerator` produces:
 
 ```sql
 CREATE TABLE IF NOT EXISTS <table_name> (
@@ -96,53 +169,26 @@ PRIMARY KEY (`id`)
 MySQL uses a standalone `PRIMARY KEY (...)` constraint clause and appends `AUTO_INCREMENT` before `NOT NULL` in the
 column definition. The framework handles both dialect differences automatically.
 
-## What Does NOT Get Generated
-
 Auto-DDL deliberately does not generate:
 
-- **Foreign key constraints** - DDL-level `FOREIGN KEY ... REFERENCES ...` clauses are your responsibility. Create them
-  in a manual DDL script or via your database administration tool.
+- **Foreign key constraints** - DDL-level `FOREIGN KEY ... REFERENCES ...` clauses are your responsibility.
 - **Indexes** - neither unique indexes nor performance indexes are generated.
 - **Unique constraints** - not generated.
 - **CHECK constraints** - not generated.
-
-The rationale is that constraint and index decisions are often non-trivial and schema-version-specific. Generating them
-automatically would cause surprises. The framework creates the minimal schema that lets it function; you own everything
-beyond that.
-
-## Non-Destructive by Design
-
-`CREATE TABLE IF NOT EXISTS` is the only DDL the framework ever executes. It will never:
-
-- Drop a table or a column.
-- Rename anything.
-- Alter an existing column's type.
-- Add or remove constraints from an existing table.
-
-If you add a new entity and deploy a new plugin version, the new table appears on startup. If you rename an entity's
-table, the old table remains and a new empty table is created with the new name. Managing schema changes across plugin
-versions is your responsibility.
-
-## Disabling Auto-DDL
-
-If you are managing schema migrations yourself (with Flyway, Liquibase, or manual scripts), disable auto-DDL:
-
-```java
-// In your module's onInitialize() or plugin setup code
-context.registerBean(new JdbcSchemaOptions(false, false));
-```
-
-`JdbcSchemaOptions` must be registered via `context.registerBean()` during the `MODULES` lifecycle phase, before
-`DataJdbcModule` runs. It cannot be a regular `@Bean` because it must be visible to the module's startup code before
-`@Configuration` beans are processed.
 
 ## SQL Logging
 
 To log every SQL statement executed, enable SQL logging:
 
 ```java
-context.registerBean(new JdbcSchemaOptions(true, true));
-// constructor: (autoDdlEnabled, showSql)
+@Configuration
+public class DatabaseConfiguration {
+
+    @Bean
+    public JdbcSchemaOptions jdbcSchemaOptions() {
+        return new JdbcSchemaOptions(true, true); // (autoDdlEnabled, showSql)
+    }
+}
 ```
 
 With `showSql = true`, the `ConnectionProvider` wraps every `Statement` and `PreparedStatement` in a dynamic proxy that
