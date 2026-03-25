@@ -73,11 +73,6 @@ Add both dependencies to your plugin's `pom.xml`:
 ```xml
 <dependency>
     <groupId>tech.guilhermekaua.spigot-boot</groupId>
-    <artifactId>spigot-boot-data</artifactId>
-    <version>2.0.2</version>
-</dependency>
-<dependency>
-    <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-data-jdbc</artifactId>
     <version>2.0.2</version>
 </dependency>
@@ -184,7 +179,7 @@ The data layer is split across two Maven artifacts intentionally:
 
 - `Repository<T, KEY>` - the base CRUD interface
 - `PersistenceConfig` - the connection configuration SPI
-- `TransactionManager`, `TransactionCallback<T>`, `TransactionCallbackWithoutResult`, `@Transactional`, transaction
+- `TransactionManager`, `TransactionCallback<T>`, `TransactionCallbackWithoutResult`, `@Transactional` - transaction
   contracts
 - `AttributeConverter`, `@Converter`, `@Convert` - type conversion contracts
 - `Persistable<ID>` - custom insert-vs-update logic
@@ -248,7 +243,3 @@ they do.
    available for injection.
 
 4. **Shutdown** - a shutdown hook closes the HikariCP connection pool when the plugin unloads.
-
-*Note:* `JdbcSchemaOptions` must be registered via `context.registerBean()` during the `MODULES` phase, not as a regular
-`@Bean`, because it must be available before `DataJdbcModule` runs its startup sequence.
-See [Auto-DDL and Configuration Explained](DataJDBC_AutoDdlAndConfigurationExplained) for details.

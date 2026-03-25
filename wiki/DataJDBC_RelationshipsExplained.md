@@ -57,8 +57,7 @@ with wildly different data needs at each call site.
 
 ## @OneToMany
 
-`@OneToMany` marks a `List` (or other collection) field as a one-to-many relationship. The foreign key lives on the *
-*child** table, pointing back to this entity. `@JoinColumn` specifies which column in the child table contains that
+`@OneToMany` marks a `List` (or other collection) field as a one-to-many relationship. The foreign key lives on the **child** table, pointing back to this entity. `@JoinColumn` specifies which column in the child table contains that
 foreign key:
 
 ```java

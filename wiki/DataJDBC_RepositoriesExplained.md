@@ -171,8 +171,8 @@ At startup, `JdbcRepositoryDiscoveryService` scans your plugin's base package fo
 After this, any `@Component` with a injected `PlayerRepository` will receive the proxy. All CRUD and query methods
 route through `JdbcRepositoryMethodHandler`, which dispatches:
 
-- `@Query`-annotated methods → `QueryMethodHandler` (parses SQL, binds parameters, maps results).
-- All other methods → reflective invocation on the underlying `JdbcRepositoryImpl`.
+- `@Query`-annotated methods -> `QueryMethodHandler` (parses SQL, binds parameters, maps results).
+- All other methods -> reflective invocation on the underlying `JdbcRepositoryImpl`.
 
 The entity type and ID type are resolved from the generic type arguments of the `JdbcRepository` interface extension.
 For example, `PlayerRepository extends JdbcRepository<Player, UUID>` gives the registry `Player` as the entity type and
