@@ -1,6 +1,26 @@
 [**Home**](Home)
 
 <details>
+<summary><b>Core topics</b></summary>
+
+- [Getting Started](GettingStarted)
+- [Components Explained](ComponentsExplained)
+- [Dependency Injection Explained](DependencyInjectionExplained)
+- [Custom Injectors Explained](CustomInjectorsExplained)
+- [Configuration Beans Explained](ConfigurationBeansExplained)
+- [Conditions Explained](ConditionsExplained)
+- [Lifecycle Explained](LifecycleExplained)
+- [Method Handlers Explained](MethodHandlersExplained)
+- [Async Services Explained](AsyncServicesExplained)
+- [Modules Explained](ModulesExplained)
+- [Validation Explained](ValidationExplained)
+- [Reload and Shutdown Explained](ReloadAndShutdownExplained)
+- [Spigot Integration Explained](SpigotIntegrationExplained)
+- [Sharp Edges & Tips](CoreSharpEdgesAndTips)
+
+</details>
+
+<details>
 <summary><b>Commands</b></summary>
 
 - [Commands Explained](Commands_CommandsExplained)
