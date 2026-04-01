@@ -3,7 +3,6 @@
 <details>
 <summary><b>Core topics</b></summary>
 
-- [Getting Started](GettingStarted)
 - [Components Explained](ComponentsExplained)
 - [Dependency Injection Explained](DependencyInjectionExplained)
 - [Custom Injectors Explained](CustomInjectorsExplained)
