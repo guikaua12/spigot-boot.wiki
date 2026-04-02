@@ -16,7 +16,7 @@ public class UserService {
         this.repository = repository;
     }
 
-    @Service
+    @Async
     public CompletableFuture<User> findUser(UUID uuid) {
         return CompletableFuture.completedFuture(repository.findById(uuid));
     }
@@ -32,58 +32,50 @@ userService.findUser(player.getUniqueId())
 
 The database call runs on the `serviceAsyncExecutor` thread pool. The main thread is not blocked.
 
-**Important:** Both the class and the method must carry `@Service`. The async interception is applied by
-`ServiceMethodHandler` only when it sees `@Service` on the class and `@Service` on the specific method being
-invoked. Class-level `@Service` alone is not enough.
+## Using `@Async`
 
-## Why both annotations are required
-
-This is counter-intuitive and worth stating plainly. `ServiceMethodHandler` is a
-`@RegisterMethodHandler` with these matching rules:
-
-- `classAnnotatedWith = Service.class`
-- `methodAnnotatedWith = Service.class`
-
-Both conditions must be true. A class annotated `@Service` with no `@Service` on its methods will not be
-intercepted. In practice it usually will not even be proxied, because the proxy decider also checks whether the
-class has at least one method that matches the handler metadata.
-
-This means an existing service like this will not have its method intercepted:
+`@Async` is the annotation that enables async interception. Put it on a method that returns `CompletableFuture`:
 
 ```java
-@Service
-public class UserService {
-
-    // Missing @Service on the method. This runs synchronously.
-    public CompletableFuture<User> findUser(UUID uuid) {
-        return CompletableFuture.completedFuture(repository.findById(uuid));
-    }
-}
-```
-
-Add `@Service` to the method to enable interception:
-
-```java
-@Service
+@Async
 public CompletableFuture<User> findUser(UUID uuid) {
     return CompletableFuture.completedFuture(repository.findById(uuid));
 }
 ```
 
+## Selecting the executor
+
+If `@Async` has no value, the handler resolves the `ExecutorService` bean named `serviceAsyncExecutor`.
+
+```java
+@Async
+public CompletableFuture<User> findUser(UUID uuid) { ... }
+```
+
+You can target a custom executor bean by qualifier name:
+
+```java
+@Async("myCustomExecutor")
+public CompletableFuture<User> findUser(UUID uuid) { ... }
+```
+
+If the named bean does not exist, the invocation fails fast with an error that names the missing executor bean.
+
 ## Return type requirement
 
-The method must return exactly `CompletableFuture`. If a method matches the handler criteria and returns `String`,
-`void`, or any other type, `ServiceMethodHandler` throws an `IllegalArgumentException` when that method is invoked.
+The method must return exactly `CompletableFuture`. If a method annotated with `@Async` returns `String`,
+`void`, or any other type, `AsyncMethodHandler` throws an `IllegalArgumentException` when that method is invoked.
 
 ## ServiceAsyncConfig
 
-`ServiceAsyncConfig` is a `@Configuration` class provided by the core module. It contributes two beans:
+`ServiceAsyncConfig` is a `@Configuration` class provided by the core module. It contributes one built-in bean:
 
-- `serviceAsyncExecutor()`: an `ExecutorService` that the handler uses to run intercepted methods.
-- `serviceProperties()`: a `ServiceProperties` bean that currently just wraps that executor.
+- `serviceAsyncExecutor()`: the default `ExecutorService` used when `@Async` does not specify a bean name.
 
-If you want different async behavior, override `serviceAsyncExecutor()` or provide your own `ServiceProperties`
-bean pointing at a different `ExecutorService`.
+If you want different default behavior, override `serviceAsyncExecutor()` with your own bean.
+
+If you want multiple executors, register additional `ExecutorService` beans and reference them by qualifier through
+`@Async("beanName")`.
 
 *Note:* `ServiceAsyncConfig` is in the `tech.guilhermekaua.spigotboot.core` package, which is always scanned.
 You do not need to import or reference it explicitly.
@@ -94,26 +86,25 @@ You do not need to import or reference it explicitly.
 every `ExecutorService` bean registered in the context. The `serviceAsyncExecutor` bean is an `ExecutorService`,
 so it is shut down automatically when `SpigotBoot.onDisable(bootPlugin)` is called.
 
-**Warning:** This processor shuts down every `ExecutorService` bean in the context, not just the service async
+**Warning:** This processor shuts down every `ExecutorService` bean in the context, not just the async default
 executor. If you register your own `ExecutorService` beans for other purposes, they will also be shut down during
 context destroy. Plan your executor lifecycle accordingly.
 
 ## Method-handler proxying requirement
 
-`ServiceMethodHandler` works through the method-handler proxy system. When a `@Service` class has methods that match
-the handler metadata and is instantiated,
-`MethodHandlerDrivenProxyDecider` determines that it needs to be wrapped in a `ComponentProxy`. All method
-invocations on the bean reference go through the proxy, which checks the handler registry and dispatches
-to `ServiceMethodHandler` for matching methods.
+`AsyncMethodHandler` works through the method-handler proxy system. When a bean has at least one `@Async` method and
+is instantiated, `MethodHandlerDrivenProxyDecider` determines that it needs to be wrapped in a `ComponentProxy`.
+All method invocations on the bean reference go through the proxy, which checks the handler registry and dispatches
+to `AsyncMethodHandler` for matching methods.
 
 This has two consequences:
 
-- Final classes cannot be proxied directly. If your `@Service` class is `final`, you must extract an interface
-  and use the interface as the injection type, allowing the proxy to implement the interface instead of
-  subclassing the concrete class.
-- Self-invocation (calling a `@Service`-annotated method from within the same object using `this.method()`)
-  bypasses the proxy entirely and runs synchronously on the calling thread. The proxy only intercepts calls
-  that come through the bean reference held by other beans.
+- Final classes cannot be proxied directly. If your async bean is `final`, you must extract an interface and use the
+  interface as the injection type, allowing the proxy to implement the interface instead of subclassing the concrete
+  class.
+- Self-invocation (calling an `@Async` method from within the same object using `this.method()`) bypasses the proxy
+  entirely and runs synchronously on the calling thread. The proxy only intercepts calls that come through the bean
+  reference held by other beans.
 
 See [Method Handlers Explained](MethodHandlersExplained) for full details on the proxy system.
 
@@ -131,12 +122,12 @@ public class PlayerStatsService {
         this.stats = stats;
     }
 
-    @Service
+    @Async
     public CompletableFuture<PlayerStats> getStats(UUID playerId) {
         return CompletableFuture.completedFuture(stats.load(playerId));
     }
 
-    @Service
+    @Async("ioExecutor")
     public CompletableFuture<Void> saveStats(UUID playerId, PlayerStats data) {
         stats.save(playerId, data);
         return CompletableFuture.completedFuture(null);
@@ -144,6 +135,5 @@ public class PlayerStatsService {
 }
 ```
 
-Both `getStats` and `saveStats` are intercepted because the class carries `@Service` and each method carries
-`@Service`. Both return `CompletableFuture`. The method bodies run on the `serviceAsyncExecutor` thread pool, off the
-main server thread.
+Both methods are intercepted because they carry `@Async`. Both return `CompletableFuture`. `getStats` uses the
+default `serviceAsyncExecutor`, while `saveStats` uses the `ioExecutor` bean.

@@ -58,7 +58,7 @@ You rarely use `@Component` directly. More often you use a meta-stereotype.
 
 `@Service` is itself annotated with `@Component`, which makes it a meta-stereotype. The component scanner discovers `@Service`-annotated classes the same way it discovers `@Component`-annotated classes.
 
-`@Service` has additional semantic meaning in the context of the [async service handler](AsyncServicesExplained): methods on a `@Service` class can be intercepted and run asynchronously on a managed executor. That behavior has a specific requirement documented in the async services page.
+Use `@Service` when you want a domain-oriented stereotype for a managed service bean.
 
 ## Custom stereotypes
 

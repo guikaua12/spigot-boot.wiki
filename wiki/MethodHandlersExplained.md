@@ -162,7 +162,7 @@ public class OrderService {
         saveOrder(order);
     }
 
-    @Service // handler criteria on method level
+    @Async
     public void validateOrder(Order order) {
         // handler will NOT fire when called from createOrder above
     }
@@ -171,23 +171,26 @@ public class OrderService {
 
 This is standard behavior for subclass-based proxies. Design your handler boundaries around entry points that are always called from outside the bean, not internal helper methods.
 
-## The built-in ServiceMethodHandler
+## The built-in AsyncMethodHandler
 
-`ServiceMethodHandler` in `core/.../service/` is the built-in real example. It intercepts methods and submits them to an executor for async execution.
+`AsyncMethodHandler` in `core/.../service/` is the built-in real example. It intercepts methods and submits them to an executor for async execution.
 
 Its `@MethodHandler` criteria:
 
 ```java
 @MethodHandler(
-    classAnnotatedWith = Service.class,
-    methodAnnotatedWith = Service.class
+    methodAnnotatedWith = Async.class
 )
 ```
 
-Both criteria must be met simultaneously. The class must carry `@Service` AND the specific method must carry `@Service`. A class-level annotation alone is not enough.
+Only the method annotation must match.
 
-The handler expects the intercepted method to return `CompletableFuture`. It submits the invocation to the `serviceAsyncExecutor` bean (an `ExecutorService` provided by `ServiceAsyncConfig`), invokes the method on that executor, and joins the method's returned future before completing the outer one.
+The handler expects the intercepted method to return `CompletableFuture`. It resolves an `ExecutorService` bean
+directly from the context:
 
-`ServiceProperties` is also exposed by `ServiceAsyncConfig`, but in the current code it is just a holder for the `ExecutorService` used by the handler.
+- `@Async` with no value uses the bean named `serviceAsyncExecutor`
+- `@Async("beanName")` uses the named `ExecutorService` bean
+
+The handler invokes the method on that executor and joins the method's returned future before completing the outer one.
 
 `ShutdownExecutorServicesContextPreDestroyProcessor` will shut down the `serviceAsyncExecutor` on context destroy because it shuts down every `ExecutorService` bean, not only the service async one.

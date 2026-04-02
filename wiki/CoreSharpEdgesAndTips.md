@@ -139,7 +139,7 @@ The method-handler proxy wraps the bean reference that other beans hold. When co
 @Service
 public class UserService {
 
-    @Service
+    @Async
     public CompletableFuture<User> findUser(UUID id) { ... }
 
     public void processAndFind(UUID id) {
@@ -151,11 +151,10 @@ public class UserService {
 
 To have a method invocation intercepted, it must come from outside the object through the injected bean reference.
 
-## @Service async interception requires method-level @Service
+## Async interception requires method-level @Async
 
-Class-level `@Service` alone does not trigger async interception. The `ServiceMethodHandler` requires both the
-class annotation and the method annotation. A class annotated only at the class level will not be intercepted, and
-in practice it usually will not even be proxied because proxying also checks for at least one matching method.
+Async interception is controlled by `@Async` on the method itself. A bean is only considered for async proxying when
+it has at least one `@Async` method.
 
 See [Async Services Explained](AsyncServicesExplained) for the full explanation with examples.
 

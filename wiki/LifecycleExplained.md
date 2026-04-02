@@ -35,6 +35,7 @@ The container registers its own core infrastructure into the `DependencyManager`
 
 - the plugin `Logger` (registered both as a raw instance and explicitly under `Logger.class`)
 - the `BootPlugin` instance
+- the `Context` instance
 - the `DependencyManager` itself
 - the `CustomInjectorRegistry` sourced from the dependency manager
 
@@ -213,7 +214,7 @@ public class ConnectionCloser implements ContextPreDestroyProcessor {
 }
 ```
 
-The built-in `ShutdownExecutorServicesContextPreDestroyProcessor` is a `ContextPreDestroyProcessor` that shuts down every `ExecutorService` bean registered in the context. **Warning:** this means every `ExecutorService` bean, not only the one used by `ServiceMethodHandler`. If you register multiple executor services, they will all be shut down on context destroy.
+The built-in `ShutdownExecutorServicesContextPreDestroyProcessor` is a `ContextPreDestroyProcessor` that shuts down every `ExecutorService` bean registered in the context. **Warning:** this means every `ExecutorService` bean, not only the one used by `AsyncMethodHandler`. If you register multiple executor services, they will all be shut down on context destroy.
 
 ## The destroy sequence
 
