@@ -190,6 +190,4 @@ The handler expects the intercepted method to return `CompletableFuture`. It sub
 
 `ServiceProperties` is also exposed by `ServiceAsyncConfig`, but in the current code it is just a holder for the `ExecutorService` used by the handler.
 
-**Important:** In the current repository, `test-plugin/.../UserService.java` has class-level `@Service` but no method-level `@Service`. The `ServiceMethodHandler` will not intercept its methods as the code stands. You must add `@Service` to the individual methods you want intercepted, or adjust the handler's `methodAnnotatedWith` criteria.
-
 `ShutdownExecutorServicesContextPreDestroyProcessor` will shut down the `serviceAsyncExecutor` on context destroy because it shuts down every `ExecutorService` bean, not only the service async one.
