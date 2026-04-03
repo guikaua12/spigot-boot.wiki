@@ -1,10 +1,10 @@
 # Reload and Shutdown Explained
 
-Plugins reload configuration without a server restart. Orderly shutdown prevents resource leaks: database connections
-left open, thread pools that never terminate, and Bukkit listeners that outlive your plugin. Spigot Boot gives you
-first-class hooks for both concerns.
+Plugins often need two different behaviors: a low-level manual reload signal, and orderly shutdown that prevents
+resource leaks. Spigot Boot keeps `Context.reload()` as a manual API, but annotation-based lifecycle is now expressed
+through `@OnEnable` and `@OnDisable`.
 
-## A component that reacts to reload and a module that owns cleanup
+## A component with startup and shutdown callbacks, and a module that owns cleanup
 
 ```java
 @Component
@@ -16,9 +16,14 @@ public class AnnouncementService {
         this.config = config;
     }
 
-    @OnReload
-    public void onReload(AnnouncementConfig freshConfig) {
+    @OnEnable
+    public void onEnable(AnnouncementConfig freshConfig) {
         this.config = freshConfig;
+    }
+
+    @OnDisable
+    public void onDisable() {
+        // optional cleanup
     }
 
     public void broadcast(Player player) {
@@ -42,36 +47,39 @@ public class ConnectionPoolModule implements Module {
 }
 ```
 
-When the server operator runs `/plugin reload`, your plugin calls `SpigotBoot.getContext(bootPlugin).reload()`. The
-`AnnouncementService` resolves whatever `AnnouncementConfig` bean is currently registered when the `@OnReload` method runs. When the server
-stops, `pool.close()` is called before anything else tears down.
+On startup, `AnnouncementService` receives its `@OnEnable` callback after beans are instantiated and before
+`ContextReadyListener` runs. When the server stops, `@OnDisable` runs before shutdown hooks, and `pool.close()` is
+called before anything else tears down the registry.
 
-## @OnReload
+## @OnEnable and @OnDisable
 
-`@OnReload` is a method-level annotation. Place it on any method of a scanned component or a bean registered through
-`context.registerBean(...)`, and Spigot Boot attaches a reload callback automatically.
+`@OnEnable` and `@OnDisable` are method-level lifecycle annotations. They are discovered by walking instantiated
+bean instances and inspecting `ProxyUtils.getRealClass(instance).getDeclaredMethods()`.
 
 ```java
-@OnReload
+@OnEnable
 public void refresh(MyConfig config, Logger logger) {
-    logger.info("Refreshing with new config: " + config);
+    logger.info("Initializing with config: " + config);
     this.config = config;
 }
 ```
 
-Method parameters are resolved from the current `DependencyManager` at reload time, using the same injection
+Method parameters are resolved from the current `DependencyManager` at lifecycle invocation time, using the same injection
 rules as constructor or field injection. Any registered bean type is valid as a parameter.
 
-**Warning:** If a parameter type has no registered bean when reload is triggered, the invocation throws. Make sure
-every type you reference in an `@OnReload` method stays registered for the lifetime of the context.
+Lifecycle callbacks apply uniformly to scanned components, configuration class proxies, `@Bean` products, beans
+registered through `context.registerBean(...)`, module-registered beans, placeholder-discovered beans, and native
+plugin beans that are already instantiated.
 
-The callback is created by `BeanUtils.createDependencyReloadCallback(clazz)`, which finds all declared methods
-annotated `@OnReload` on that class and wires them up. It is attached automatically for:
+Ordering is:
 
-- Every scanned component discovered during the `SCAN` phase.
-- Every bean registered through `context.registerBean(...)` inside a module during the `MODULES` phase.
+- `Ordered#getOrder()` when implemented by the bean instance
+- otherwise class-level `@Order`
+- otherwise `0`
+- then bean identifier to break ties deterministically
 
-You do not wire anything manually.
+`@OnEnable` failure is fail-fast and aborts initialization. `@OnDisable` failure is logged and remaining disable
+callbacks, shutdown hooks, and pre-destroy processors still run.
 
 ## Context.reload()
 
@@ -87,12 +95,8 @@ callback and invokes it. The sequence is:
 - No registry rebuild happens.
 - No new beans are discovered or removed.
 
-Reload is purely a notification mechanism: beans that care about changes declare `@OnReload` methods and pull fresh
-state from the DI container when asked.
-
-*Note:* Configuration beans (`@Configuration` / `@Bean`) are instantiated once. If you want a reload to reflect
-new values from a config file, your config-loading logic must run inside the `@OnReload` method, not in the
-constructor or `@Bean` factory.
+Reload is now a low-level/manual notification mechanism. No annotation maps to `Context.reload()` automatically.
+If you want reload behavior, you must register reload callbacks manually.
 
 ## Shutdown hooks
 
@@ -102,9 +106,9 @@ context.registerShutdownHook(() -> {
 });
 ```
 
-Shutdown hooks are `Runnable` instances registered per context. They run in the order they were registered, and they
-execute before any `ContextPreDestroyProcessor` beans run. Register them from modules or from any code that has a
-reference to the context.
+Shutdown hooks are `Runnable` instances registered per context. They run in the order they were registered, after
+`@OnDisable` callbacks and before any `ContextPreDestroyProcessor` beans run. Register them from modules or from any
+code that has a reference to the context.
 
 To cancel a hook that is no longer needed:
 
@@ -142,10 +146,11 @@ public class MetricsFlushProcessor implements ContextPreDestroyProcessor {
 Any instantiated bean that implements `ContextPreDestroyProcessor` is discovered and invoked automatically during
 `context.destroy()`. The destroy sequence is:
 
-1. All registered shutdown hooks run.
-2. All `ContextPreDestroyProcessor` beans run.
-3. Dependency manager registries are cleared.
-4. Context state is set to not-initialized.
+1. All instantiated `@OnDisable` callbacks run.
+2. All registered shutdown hooks run.
+3. All `ContextPreDestroyProcessor` beans run.
+4. Dependency manager registries are cleared.
+5. Context state is set to not-initialized.
 
 Use shutdown hooks for resource cleanup that belongs to the owner of that resource. Use `ContextPreDestroyProcessor`
 when the cleanup depends on other beans still being alive (since they are not yet torn down when processors run).
@@ -170,13 +175,14 @@ public void onDisable() {
 ```
 
 `SpigotBoot.onDisable(bootPlugin)` retrieves the context and calls `context.destroy()`, which drives the entire
-sequence: shutdown hooks, pre-destroy processors, registry clear. You do not need to manage the order yourself.
+sequence: `@OnDisable`, shutdown hooks, pre-destroy processors, registry clear. You do not need to manage the order
+yourself.
 
 ## Extension points during startup
 
 Before beans exist, the `BeanDefinitionsReadyListener` lets you register additional bean definitions after scanning
-is complete but before instantiation starts. After all beans are instantiated, the `ContextReadyListener` gives
-you access to live instances for final integration setup.
+is complete but before instantiation starts. After all beans are instantiated and `@OnEnable` has run, the
+`ContextReadyListener` gives you access to live instances for final integration setup.
 
 These listeners integrate naturally with reload and shutdown planning: a `ContextReadyListener` that registers
 a shutdown hook is a common pattern for platform integrations. See

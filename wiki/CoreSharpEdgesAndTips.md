@@ -180,15 +180,6 @@ user-defined component.
 After full startup (once `SpigotBoot.initialize(...)` returns), nearly all scanned components are instantiated,
 so `getBeansByType(...)` behaves as expected at that point.
 
-## @OnReload argument resolution happens at reload time
-
-When `Context.reload()` is called, reload callbacks invoke their `@OnReload` methods by resolving arguments
-from the current `DependencyManager`. If a type referenced as a parameter has no registered bean at that
-moment, the invocation throws.
-
-This is easy to miss if you deregister or replace a bean definition between startup and reload. Ensure every
-type referenced in your `@OnReload` methods remains registered for the lifetime of the context.
-
 ## ListenerRegister annotation is unused
 
 The `@ListenerRegister` annotation is declared in core but no runtime code checks for it. Do not annotate
