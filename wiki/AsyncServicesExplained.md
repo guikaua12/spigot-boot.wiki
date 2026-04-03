@@ -108,6 +108,21 @@ This has two consequences:
 
 See [Method Handlers Explained](MethodHandlersExplained) for full details on the proxy system.
 
+## Combining `@Async` with other method handlers
+
+`AsyncMethodHandler` participates in the normal method-handler chain. Its `@MethodHandler` order is lower than the
+built-in transactional handler, so `@Async` acts as an outer wrapper.
+
+For example, a method annotated with both `@Async` and `@Transactional` behaves like this:
+
+1. The call enters the proxy on the caller thread.
+2. `AsyncMethodHandler` schedules the remainder of the chain onto the chosen executor.
+3. `TransactionalMethodHandler` starts a transaction on that executor thread.
+4. The actual method body runs inside that transaction.
+
+This is important because transactions are thread-local. The transaction is started on the worker thread created by
+`@Async`, not on the caller thread.
+
 ## Putting it together
 
 A complete minimal async service setup:

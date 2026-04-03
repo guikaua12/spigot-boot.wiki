@@ -143,6 +143,13 @@ processing involved.
 `@Transactional` can also be applied to methods on `@Bean` products (objects returned from `@Bean` factory methods),
 since `@Bean` results are initialized and proxied by the container.
 
+If a method is annotated with both `@Async` and `@Transactional`, the built-in handler order makes `@Async` the outer
+wrapper. The work is first moved onto the async executor thread, then `TransactionalMethodHandler` opens the
+transaction on that thread, and finally the method body runs inside the transaction.
+
+That detail matters because transactions are thread-local. With stacked `@Async` + `@Transactional`, the transaction
+is created on the executor thread where the method actually executes, which is the correct behavior.
+
 ### Constraints
 
 `@Transactional` has hard constraints that you must know:

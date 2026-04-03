@@ -1,6 +1,6 @@
 # Method Handlers Explained
 
-Method handlers are the library's lightweight AOP mechanism. They let you intercept method calls on beans and add cross-cutting behavior such as timing, logging, transaction demarcation, or retry logic without modifying the bean's code and without writing wrapping decorators by hand. The container creates a proxy around any bean that has a matching handler registered, and routes calls through your handler at invocation time.
+Method handlers are the library's lightweight AOP mechanism. They let you intercept method calls on beans and add cross-cutting behavior such as timing, logging, transaction demarcation, or retry logic without modifying the bean's code and without writing wrapping decorators by hand. The container creates a proxy around any bean that has a matching handler registered, and routes calls through one or more matching handlers at invocation time.
 
 ## A handler that times every method on @Service beans
 
@@ -18,7 +18,7 @@ public class TimingHandler {
     public Object time(MethodHandlerContext context) throws Throwable {
         long start = System.nanoTime();
         try {
-            return context.proceed().invoke(context.self(), context.args());
+            return context.invokeNext();
         } finally {
             long elapsed = System.nanoTime() - start;
             logger.fine(context.thisMethod().getName()
@@ -28,7 +28,9 @@ public class TimingHandler {
 }
 ```
 
-Mark the class with `@RegisterMethodHandler`. Declare the handler method with `@MethodHandler` and the matching criteria. Accept exactly one `MethodHandlerContext` parameter. To invoke the real method, call `context.proceed().invoke(context.self(), context.args())`. Return that result, or replace it if your handler needs to.
+Mark the class with `@RegisterMethodHandler`. Declare the handler method with `@MethodHandler` and the matching criteria. Accept exactly one `MethodHandlerContext` parameter. To continue through the handler chain, call `context.invokeNext()`. Return that result, or replace it if your handler needs to.
+
+`context.proceed()` still exposes the raw underlying target method, but calling `context.proceed().invoke(...)` directly bypasses any remaining matching handlers. The normal composition-friendly pattern is `context.invokeNext()`.
 
 Every public method on every bean whose class is annotated `@Service` will now pass through `time(...)` at runtime.
 
@@ -48,15 +50,17 @@ There is nothing special to configure. Annotate your class, implement a handler 
 @MethodHandler(
     targetClass = MySpecificBean.class,
     classAnnotatedWith = Service.class,
-    methodAnnotatedWith = Transactional.class
+    methodAnnotatedWith = Transactional.class,
+    order = -100
 )
 ```
 
-The three fields can be combined. When multiple fields are specified, all of them must match a given method for the handler to be applied (AND semantics, not OR).
+The three matching fields can be combined. When multiple fields are specified, all of them must match a given method for the handler to be applied (AND semantics, not OR).
 
 - `targetClass`: matches only methods on this exact class (or its proxied equivalent).
 - `classAnnotatedWith`: matches methods on any class that carries this annotation.
 - `methodAnnotatedWith`: matches only methods that carry this annotation.
+- `order`: controls handler precedence when multiple handlers match the same invocation. Lower values run first.
 
 A handler with no fields set matches every method on every bean. That is almost certainly not what you want: be specific.
 
@@ -70,8 +74,9 @@ Your handler method receives one `MethodHandlerContext` and nothing else. It pro
 - `thisMethod()`: the `java.lang.reflect.Method` being invoked from the proxy side.
 - `proceed()`: the underlying `Method` to invoke on the target.
 - `args()`: the argument array passed to the method.
+- `invokeNext()`: continue to the next matching handler, or invoke the raw target method if none remain.
 
-You can modify `args()` before invoking `proceed()`. The usual pattern is `context.proceed().invoke(context.self(), context.args())`.
+You can modify `args()` before invoking the next step. The usual pattern is `context.invokeNext()`.
 
 ```java
 @MethodHandler(methodAnnotatedWith = Cacheable.class)
@@ -81,11 +86,13 @@ public Object cached(MethodHandlerContext context) throws Throwable {
     if (cached != null) {
         return cached;
     }
-    Object result = context.proceed().invoke(context.self(), context.args());
+    Object result = context.invokeNext();
     cacheManager.put(key, result);
     return result;
 }
 ```
+
+Use `context.proceed()` when you need to inspect the raw target method metadata. Use `context.invokeNext()` when you want composition with other handlers.
 
 ## How proxying works
 
@@ -102,7 +109,11 @@ The container assembles the proxy mechanism during startup in three stages.
 - Normal subclass proxy: created fresh, used when the container instantiates the bean itself.
 - Delegating proxy: wraps an already-created instance, used for `@Bean` results where the instance was created by your factory method.
 
-At invocation time, `ComponentProxy.invoke(...)` builds a `MethodHandlerContext`, calls `MethodHandlerRegistry.getHandlersFor(context)` to find matching handlers, then executes the first one it finds.
+At invocation time, `ComponentProxy.invoke(...)` builds a `MethodHandlerContext`, calls `MethodHandlerRegistry.getHandlersFor(context)` to find matching handlers, sorts them by `@MethodHandler(order)`, and executes them as a chain. Each handler can either:
+
+- call `context.invokeNext()` to delegate to the next matching handler
+- return without delegating to short-circuit the chain
+- invoke `context.proceed()` directly if it intentionally wants to bypass the rest of the chain and call the raw target method
 
 ## Self-return fix
 
@@ -122,11 +133,19 @@ This is a known architectural limitation. In a single-plugin environment it is i
 
 `ConditionDebugReport` has the same static-global property. See [Conditions Explained](ConditionsExplained) for the parallel concern.
 
-## No handler chain: first-match semantics
+## Handler chain and ordering
 
-When `ComponentProxy.invoke(...)` iterates the handler list for a method, it returns the result of the first handler and stops. There is no chain where each handler calls the next. There is no explicit ordering API for handlers.
+Multiple handlers can match and wrap the same method invocation. The registry sorts them by `@MethodHandler(order)`, with lower values running first.
 
-Discovery order is not stable because handler registration is based on scan results collected into sets. Do not rely on which of two overlapping handlers fires first. If you have overlapping handlers, make their `@MethodHandler` criteria mutually exclusive.
+That means outer wrappers should use lower order values than inner wrappers. A real built-in example is:
+
+- `@Async`: outer wrapper
+- `@Transactional`: inside `@Async`
+- repository dispatch handlers: innermost custom handlers
+
+If two handlers use the same `order`, their relative position falls back to registration order. Registration is still scan-driven, so ties are not a good choice for overlapping handlers. If handler precedence matters, give them distinct order values.
+
+The chain only composes if handlers call `context.invokeNext()`. A handler that returns immediately, or that manually invokes `context.proceed().invoke(...)`, bypasses the rest of the chain by design.
 
 ## Final class limitation
 
@@ -163,8 +182,9 @@ public class OrderService {
     }
 
     @Async
-    public void validateOrder(Order order) {
+    public CompletableFuture<Void> validateOrder(Order order) {
         // handler will NOT fire when called from createOrder above
+        return CompletableFuture.completedFuture(null);
     }
 }
 ```
@@ -179,7 +199,8 @@ Its `@MethodHandler` criteria:
 
 ```java
 @MethodHandler(
-    methodAnnotatedWith = Async.class
+    methodAnnotatedWith = Async.class,
+    order = -200
 )
 ```
 
@@ -191,6 +212,6 @@ directly from the context:
 - `@Async` with no value uses the bean named `serviceAsyncExecutor`
 - `@Async("beanName")` uses the named `ExecutorService` bean
 
-The handler invokes the method on that executor and joins the method's returned future before completing the outer one.
+The handler invokes `context.invokeNext()` on that executor and flattens the returned `CompletableFuture` before completing the outer one.
 
 `ShutdownExecutorServicesContextPreDestroyProcessor` will shut down the `serviceAsyncExecutor` on context destroy because it shuts down every `ExecutorService` bean, not only the service async one.

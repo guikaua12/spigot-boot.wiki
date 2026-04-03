@@ -105,18 +105,20 @@ public class MyModule implements Module {
 }
 ```
 
-## Handler dispatch is first-match only with no ordering mechanism
+## Handler composition depends on `invokeNext()` and explicit `order`
 
-When multiple `@MethodHandler` definitions could match the same method invocation, `ComponentProxy.invoke(...)`
-returns the result from the first matching handler it finds. There is no chain, no ordering annotation, and no
-explicit priority mechanism for handlers.
+When multiple `@MethodHandler` definitions match the same method invocation, `ComponentProxy.invoke(...)` now
+sorts them by `@MethodHandler(order)` and executes them as a chain.
 
-Discovery order for handler classes is scan-based, which is not stable. Overlapping handler metadata (same
-`classAnnotatedWith` and `methodAnnotatedWith` combination on two different handlers) creates non-deterministic
-behavior.
+That makes composition possible, but it introduces two sharp edges:
 
-**Warning:** If you write a custom method handler, make your matching criteria as narrow as possible. Two
-handlers that could both match the same method is a hazard.
+- If two overlapping handlers use the same `order`, their relative position falls back to registration order, which is
+  still scan-driven and therefore not a stable tie-breaker.
+- If a handler calls `context.proceed().invoke(...)` directly, or returns without calling `context.invokeNext()`, it
+  bypasses the remainder of the chain.
+
+**Warning:** If handler precedence matters, give overlapping handlers distinct `order` values. If your handler is
+meant to wrap other handlers instead of short-circuiting them, call `context.invokeNext()`.
 
 ## Final classes cannot be proxied without an interface
 
