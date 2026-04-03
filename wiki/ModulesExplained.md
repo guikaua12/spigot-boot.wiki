@@ -54,6 +54,8 @@ META-INF/spigot-boot/modules/<fully.qualified.ClassName>
 
 The filename is the fully qualified class name of your module. The file content is empty; only its existence matters. When auto-discovery is enabled, `ModuleDiscovery` scans all classpath resources under `META-INF/spigot-boot/modules/` and collects the filenames as FQCNs to load.
 
+On Spigot, this only works if the module artifact is actually inside your plugin jar at runtime. In practice, that means the module must be shaded into the plugin jar so its classes and its `META-INF/spigot-boot/modules/...` marker file are visible to the plugin classloader. Declaring the module as a normal Maven dependency is not enough for auto-discovery by itself.
+
 Examples from the repository:
 
 - `META-INF/spigot-boot/modules/tech.guilhermekaua.spigotboot.data.ormLite.DataOrmLiteModule`
@@ -71,6 +73,8 @@ SpigotBoot.initialize(bootPlugin);
 ```
 
 Calling `SpigotBoot.initialize(BootPlugin)` with no module list enables auto-discovery. The builder calls `autoDiscover()` internally, and `ModuleDiscovery` picks up every marker file on the classpath.
+
+For a typical plugin, "on the classpath" effectively means "packaged into the plugin jar". If you expect a module from another artifact to be auto-discovered, shade that artifact into the final plugin jar. Otherwise the marker file is not present at runtime, and nothing is discovered.
 
 You can also reach this through the builder:
 
