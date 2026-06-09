@@ -51,3 +51,17 @@
 - [Sharp Edges & Tips](DataJDBC_DataJdbcSharpEdgesAndTips)
 
 </details>
+
+<details>
+<summary><b>Inventory API</b></summary>
+
+- [Getting Started](Inventory_GettingStarted)
+- [Views Explained](Inventory_ViewsExplained)
+- [Components](Inventory_ComponentsExplained)
+- [State](Inventory_StateExplained)
+- [Layouts](Inventory_LayoutsExplained)
+- [Pagination](Inventory_PaginationExplained)
+- [Placeholders and Titles](Inventory_PlaceholdersAndTitlesExplained)
+- [Sharp Edges & Tips](Inventory_SharpEdgesAndTips)
+
+</details>
