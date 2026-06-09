@@ -74,7 +74,7 @@ Add both dependencies to your plugin's `pom.xml`:
 <dependency>
     <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-data-jdbc</artifactId>
-    <version>2.0.2</version>
+    <version>3.0.0</version>
 </dependency>
 ```
 
