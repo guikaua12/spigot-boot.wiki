@@ -43,7 +43,7 @@ Add the relevant dependencies to your `pom.xml`. For a Bukkit plugin, `spigot-bo
 <dependency>
     <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-core</artifactId>
-    <version>2.0.2</version>
+    <version>3.1.0</version>
 </dependency>
 ```
 
@@ -51,7 +51,7 @@ Add the relevant dependencies to your `pom.xml`. For a Bukkit plugin, `spigot-bo
 <dependency>
     <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-core-spigot</artifactId>
-    <version>2.0.2</version>
+    <version>3.1.0</version>
 </dependency>
 ```
 
