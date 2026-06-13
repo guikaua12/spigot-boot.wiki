@@ -65,3 +65,16 @@
 - [Sharp Edges & Tips](Inventory_SharpEdgesAndTips)
 
 </details>
+
+<details>
+<summary><b>Config</b></summary>
+
+- [Config Classes](Config_ConfigClassesExplained)
+- [Binding and Naming](Config_BindingAndNamingExplained)
+- [Type Serializers](Config_TypeSerializersExplained)
+- [Folder Configs](Config_FolderConfigsExplained)
+- [References](Config_ReferencesExplained)
+- [Reloading](Config_ReloadingExplained)
+- [Sharp Edges & Tips](Config_ConfigSharpEdgesAndTips)
+
+</details>
