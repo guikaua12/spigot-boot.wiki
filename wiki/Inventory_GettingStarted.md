@@ -10,7 +10,7 @@ The consumer artifact is `spigot-boot-inventory-api`. Add it alongside the core 
 <dependency>
     <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-inventory-api</artifactId>
-    <version>3.0.0</version>
+    <version>3.2.0</version>
 </dependency>
 ```
 
@@ -20,7 +20,7 @@ That single dependency activates the whole module. It ships a `META-INF/spigot-b
 <dependency>
     <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-annotation-processor-spigot</artifactId>
-    <version>3.0.0</version>
+    <version>3.2.0</version>
     <scope>provided</scope>
     <optional>true</optional>
 </dependency>

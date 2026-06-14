@@ -151,7 +151,7 @@ These are plain utility classes; they are not beans and are not managed by the c
 <dependency>
     <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-core-spigot</artifactId>
-    <version>3.0.0</version>
+    <version>3.2.0</version>
 </dependency>
 ```
 
