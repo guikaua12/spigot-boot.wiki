@@ -134,6 +134,82 @@ public class TaskService {
 }
 ```
 
+## Detecting the server version
+
+```java
+@Service
+public class FeatureService {
+
+    private final ServerVersion serverVersion;
+
+    public FeatureService(ServerVersion serverVersion) {
+        this.serverVersion = serverVersion;
+    }
+
+    public boolean supportsBundleItems() {
+        return serverVersion.isAtLeast(1, 21);
+    }
+}
+```
+
+`ServerVersion` is a small immutable value object that reports the Minecraft version of the running
+server. The `spigot-boot-core-spigot` module contributes it as a bean through a `@Configuration`, so
+any component can inject it and branch on the version without parsing strings by hand. See
+[Configuration Beans Explained](ConfigurationBeansExplained) for how those `@Bean` definitions are
+discovered.
+
+Bukkit itself only hands you `Bukkit.getBukkitVersion()`, a raw string such as
+`1.21.4-R0.1-SNAPSHOT`, and the package name behind `Bukkit.getServer().getClass()`, whose
+`v1_19_R3`-style suffix disappeared on Paper 1.20.5 and newer. Every plugin that needs
+version-dependent behavior tends to re-implement the same brittle regex, usually capturing only the
+minor number and mishandling the modern un-versioned package. `ServerVersion` does that parsing once,
+correctly, and hands back a comparable value.
+
+You can reach the version two ways. Inside the container, inject `ServerVersion` as in the example
+above. Outside the container, where injection is not available such as a static helper or an early
+bootstrap path, call the cached static accessor:
+
+```java
+ServerVersion version = ServerVersion.current();
+```
+
+`current()` reads Bukkit once and caches the result for the rest of the process, since a running
+server never changes its version while it is up. The injected bean is the very same value `current()`
+returns.
+
+Compare versions with the helper methods rather than inspecting the numbers yourself:
+
+- `isAtLeast(int major, int minor)` and `isAtLeast(int major, int minor, int patch)` report whether
+  the server is at or above the given version. `isAtLeast(1, 20)` means `1.20.0` or newer.
+- `isOlderThan(int major, int minor)` is the exact complement of `isAtLeast(major, minor)`.
+- `ServerVersion` implements `Comparable<ServerVersion>`, ordered by the `(major, minor, patch)`
+  triple, so two instances can be compared or sorted directly.
+
+The raw components remain available through `getMajor()`, `getMinor()`, and `getPatch()`, and the
+original string through `getRawVersion()`. `getPatch()` returns `0` when the version omits a patch, so
+a bare `1.21` parses as `1.21.0`.
+
+For the rare code that still reaches into NMS, `getNmsPackageSuffix()` returns an `Optional<String>`
+holding the legacy CraftBukkit suffix such as `v1_19_R3`, or an empty `Optional` on modern
+un-versioned servers; `hasVersionedNmsPackage()` is the boolean form of the same question. The suffix
+is metadata only and does not participate in equality, hashing, or ordering, so two `ServerVersion`
+values with the same numbers are equal even when one carries a suffix and the other does not.
+
+Detection never throws. If the version string cannot be parsed, the three components are `-1`,
+`getRawVersion()` still returns whatever Bukkit reported, and every `isAtLeast(...)` call returns
+`false` (so `isOlderThan(...)` returns `true`). Bean creation therefore stays safe even on an exotic
+or future server whose version string does not match the expected shape.
+
+*Note:* the comparison helpers assume the conventional `1.x` numbering. On a renumbered scheme whose
+version string leads with a different major, for example a hypothetical `26.x`, the numbers are still
+reported faithfully, so `getMajor()` returns `26`, but `isAtLeast(1, 20)` stops being a meaningful
+"is this modern" test. Branch on the specific component you care about in that situation.
+
+To override the detected value, for instance to pin a version inside a test harness, register your
+own `ServerVersion` bean. The framework's binding is guarded by `@ConditionalOnMissingBean`, so a
+plugin-provided bean takes precedence; see [Conditions Explained](ConditionsExplained) for how that
+guard resolves.
+
 ## Utilities in spigot-boot-core-spigot
 
 The `spigot-boot-core-spigot` artifact ships several Bukkit-specific utilities alongside the adapter layer:
