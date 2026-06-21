@@ -29,6 +29,7 @@
 - [Interceptors](Commands_InterceptorsExplained)
 - [Cooldowns](Commands_CooldownsExplained)
 - [Messages](Commands_MessagesExplained)
+- [Resolver Messages](Commands_ResolverMessagesExplained)
 - [Text Customization](Commands_TextCustomizationExplained)
 - [Platform Adapters](Commands_PlatformAdaptersExplained)
 - [Sharp Edges & Tips](Commands_CommandsSharpEdgesAndTips)

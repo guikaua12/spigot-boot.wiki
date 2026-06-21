@@ -29,6 +29,7 @@ Trawling through Javadoc isn't always the most effective way to learn how to use
 ## Messages
 
 - **[Messages Explained](Commands_MessagesExplained.md)** -- customizing every error and feedback string the framework sends, from missing arguments to cooldown notices.
+- **[Resolver Messages Explained](Commands_ResolverMessagesExplained.md)** -- keyed, per-reason argument-resolver failures with named placeholders, the `CommandMessageSource` override SPI, and the runtime key catalog.
 
 ## Text Customization
 

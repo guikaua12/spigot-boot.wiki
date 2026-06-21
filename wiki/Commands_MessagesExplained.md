@@ -19,6 +19,8 @@ public class CustomCommandMessages extends DefaultCommandMessages {
 
 Register a `@Primary` bean extending `DefaultCommandMessages`, override the methods you care about, and every error and feedback message in the command system changes to match.
 
+`CommandMessages` covers the fixed framework feedback strings: missing arguments, permission denials, cooldowns, usage hints, and the rest. Per-reason argument-resolver failures (telling "no such player" apart from "ambiguous name", with their own placeholders) are customized through a separate, focused SPI documented in [Resolver Messages](Commands_ResolverMessagesExplained). The `invalidArgumentValue` method below remains the generic fallback for any resolver that does not opt into a keyed message.
+
 ## Why?
 
 Every server has its own voice. Some use color codes, some use MiniMessage, some speak Portuguese. The framework does not hardcode any user-facing text -- it routes every message through the `CommandMessages` interface, and you control the implementation.
@@ -42,7 +44,7 @@ We strongly recommend extending `DefaultCommandMessages` rather than implementin
 | Method | When it fires | Default text |
 |---|---|---|
 | `missingRequiredArgument(context, parameter)` | A required argument was not provided | `"Missing required argument: <paramName>"` |
-| `invalidArgumentValue(context, parameter, input)` | Argument parsing failed (wrong type, unknown player, etc.) | `"Invalid value '<input>' for argument: <paramName>"` |
+| `invalidArgumentValue(context, parameter, input)` | A non-keyed argument resolver failed (the generic fallback -- see [Resolver Messages](Commands_ResolverMessagesExplained)) | `"Invalid value '<input>' for argument: <paramName>"` |
 | `noPermission(context, permission)` | Sender lacks the `@Permission` required by the route | `"You do not have permission to use this command."` |
 | `senderTypeMismatch(context, expectedType)` | Sender type doesn't match parameter (e.g., console running a `Player`-only command) | `"Only <Type> may use this command."` |
 | `unknownSubcommand(context)` | No route matched and no `@CatchUnknown` handler exists | `"Unknown subcommand."` |

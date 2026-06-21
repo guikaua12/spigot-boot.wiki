@@ -176,9 +176,11 @@ public class DurationArgumentResolver implements CommandArgumentResolver<Duratio
 }
 ```
 
-`supports()` determines which parameter types this resolver handles. `resolve()` parses the raw input string into the target type -- throw any exception to trigger the `invalidArgumentValue` message. `defaultCompletionProvider()` is optional and provides tab completions when no explicit `@Completion` is specified on the parameter.
+`supports()` determines which parameter types this resolver handles. `resolve()` parses the raw input string into the target type -- throw any exception to trigger the generic `invalidArgumentValue` message. `defaultCompletionProvider()` is optional and provides tab completions when no explicit `@Completion` is specified on the parameter.
 
 The resolver is a regular `@Component` bean, so it participates in DI and is auto-discovered during scanning.
+
+For a tailored, per-reason failure message instead of the generic fallback -- one a downstream can override with placeholders like `{input}` -- throw a `CommandMessageException` carrying a `CommandMessageKey` and declare those keys from the optional `messageKeys()` method. The built-in resolvers above all do this. See [Resolver Messages](Commands_ResolverMessagesExplained) for the full mechanism.
 
 ## `CommandArgumentResolverRegistryCustomizer`
 

@@ -131,3 +131,23 @@ If an interceptor's `after()` hook throws an exception, the remaining `after()` 
 ## Cooldowns are non-consuming on failure
 
 As documented in [Cooldowns Explained](Commands_CooldownsExplained.md#non-consuming-semantics), binding failures, handler exceptions, and after-phase errors do not consume the cooldown. The sender can retry immediately. This is a deliberate design choice -- punishing senders for server-side errors or input validation failures would be poor UX.
+
+## Built-in resolver failure messages changed
+
+The built-in argument resolvers now raise keyed messages instead of routing through the generic `invalidArgumentValue`, so their default output is different. A bad integer that used to read `Invalid value 'oops' for argument: amount` now reads `'oops' is not a valid number.`, and an unknown player that used to read `Invalid value 'x' for argument: target` now reads `No player named 'x' is online.`. If you had tests or downstream `CommandMessages.invalidArgumentValue` overrides asserting the old text for these types, move them onto the keyed path described in [Resolver Messages](Commands_ResolverMessagesExplained.md). Custom resolvers that throw ordinary exceptions are unaffected and still use `invalidArgumentValue`.
+
+## Unbound message placeholders are left verbatim
+
+A `CommandMessageSource` template or a key's default template is interpolated by literal `{name}` replacement. A `{placeholder}` with no value bound on the `CommandMessageException` is left in the output exactly as written. This means a typo like `{inptu}` ships to the player as the literal text `{inptu}` rather than failing or being stripped. Check the key's documented `placeholders()` when writing a template.
+
+## The message catalog reads the registry, not the bean list
+
+`CommandMessageCatalog` aggregates keys from `CommandArgumentResolverRegistry.all()`, not from an injected `List<CommandArgumentResolver<?>>`. This is deliberate: the framework's built-in resolvers are registered inside the registry and never appear as beans, so a catalog built from the bean list would silently omit every `CoreCommandMessages` key. If a key you declared is missing from the catalog, confirm its resolver actually returns it from `messageKeys()` and is registered (via `@Component` or a `CommandArgumentResolverRegistryCustomizer`).
+
+## Multiple `CommandMessageSource` beans need a `@Primary`
+
+Like `CommandMessages`, the active `CommandMessageSource` is resolved by identity from the container. Zero beans yields a no-op source (every key uses its default), one bean wins, and several beans require exactly one marked `@Primary` or the framework throws an `IllegalStateException` at resolution time. There is no merging of multiple sources; pick one bean and branch inside its `resolveTemplate`.
+
+## Not every resolver failure is keyable
+
+A keyed `CommandMessageException` is for bad *user input*. Genuine programming errors must stay ordinary exceptions so they are not dressed up as user-facing messages. The numeric resolver, for example, throws a keyed `NUMBER_INVALID` when a token fails to parse but a plain `IllegalArgumentException` for its internal "unsupported numeric type" branch, which can only happen if a parameter type slips through `supports()`. Keep that distinction in your own resolvers.
