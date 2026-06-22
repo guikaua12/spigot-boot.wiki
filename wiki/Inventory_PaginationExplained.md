@@ -63,7 +63,7 @@ render.slot(30, new ItemStack(Material.ARROW))
         .onClick(members::back);
 ```
 
-Every `Pagination` method takes the context, so `members::canBack` fits a `Predicate<ViewContext>` and `members::back` fits a `Consumer<ViewContext>` directly as method references. When the page changes, the token changes, the arrows repaint, and the disabled arrow at a boundary simply vanishes because its `displayIf` now returns false. If you place arrows on [config-layout characters](Inventory_LayoutsExplained), use `layoutSlot('<')` and `layoutSlot('>')` instead of raw slots; the rest is identical.
+Every `Pagination` method takes the context, so `members::canBack` fits the `Predicate<ViewContext>` that `displayIf` requires. `members::back` goes to `onClick`, whose parameter is `Consumer<SlotClickContext>`, not `Consumer<ViewContext>`; the method reference still compiles because `SlotClickContext extends ViewContext`, so `back(ViewContext)` accepts the `SlotClickContext` the handler is handed. When the page changes, the token changes, the arrows repaint, and the disabled arrow at a boundary simply vanishes because its `displayIf` now returns false. If you place arrows on [config-layout characters](Inventory_LayoutsExplained), use `layoutSlot('<')` and `layoutSlot('>')` instead of raw slots; the rest is identical.
 
 The full navigation surface, all taking a context, is: `currentPage` (one-based), `totalPages` (always at least one), `totalElements`, `canBack` and `canAdvance`, `back`, `advance`, and `switchTo(page)` for a direct jump. `switchTo` clamps rather than rejects: a page below one becomes one, and a page past the end becomes the last page once the total is known. The navigation methods are main-thread only, which a click handler always satisfies.
 

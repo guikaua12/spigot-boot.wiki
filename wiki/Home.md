@@ -104,7 +104,7 @@ The `SCAN` phase then scans:
 
 - `tech.guilhermekaua.spigotboot.core` (always)
 - the package of your plugin main class
-- the packages declared by each active module
+- the package of each active module's class (one package per module)
 
 Package roots are minimized before scanning so that if your main class is in `com.example.plugin` and a module adds `com.example.plugin.util`, only `com.example.plugin` is scanned. No class is visited twice.
 

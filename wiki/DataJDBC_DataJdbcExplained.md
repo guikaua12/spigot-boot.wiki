@@ -36,7 +36,7 @@ public class MyPersistenceConfig implements PersistenceConfig {
 }
 ```
 
-That's a working setup. Add the dependencies, implement `PersistenceConfig`, annotate your entities, declare a
+That's a working setup. Add the dependency, implement `PersistenceConfig`, annotate your entities, declare a
 `JdbcRepository` interface, and the framework handles the rest: auto-DDL, proxy registration, and injection.
 
 ## Why?
@@ -68,7 +68,7 @@ exist in the schema but are **never loaded unless you explicitly ask**. This giv
 
 ### Installation
 
-Add both dependencies to your plugin's `pom.xml`:
+Add the dependency to your plugin's `pom.xml`:
 
 ```xml
 <dependency>

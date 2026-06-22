@@ -14,7 +14,7 @@ The consumer artifact is `spigot-boot-inventory-api`. Add it alongside the core 
 </dependency>
 ```
 
-That single dependency activates the whole module. It ships a `META-INF/spigot-boot/modules/` marker that core's module discovery picks up, so there is no registration call and no configuration: adding the jar is the activation. If you want compile-time view discovery (faster boot, no runtime classpath scan), also add the annotation processor that you use for the rest of spigot-boot:
+That single dependency activates the whole module. It ships a `META-INF/spigot-boot/modules/` marker that core's module discovery picks up, so there is no registration call and no configuration: adding the jar is the activation. If you want a compile-time discovery index, also add the annotation processor that you use for the rest of spigot-boot. The index does not replace the runtime classpath scan; `ViewDiscoveryService` always runs the scan and merely folds the index entries in on top of it when an index is present, so the index supplements discovery rather than turning the scan off:
 
 ```xml
 <dependency>

@@ -102,7 +102,11 @@ order number can safely constructor-inject the plugin.
 native plugin injection is complete (default order 0). It:
 
 1. Scans all instantiated beans for those implementing Bukkit's `Listener` interface.
-2. Calls `Bukkit.getPluginManager().registerEvents(listener, plugin)` for each one.
+2. Registers each one via one of two paths. A non-proxied listener is registered natively with
+   `plugin.getServer().getPluginManager().registerEvents(listener, plugin)`. A proxied listener
+   (where `ProxyUtils.isProxy(listener)` is true) is instead bound through
+   `proxiedListenerEventBinder.register(plugin, listener)`, because the proxy subclass drops the
+   `@EventHandler` annotations and native registration would discover no handlers on it.
 3. Registers a context shutdown hook that unregisters all those listeners when the plugin disables.
 
 The result is zero boilerplate for event registration. Any bean, regardless of stereotype, that implements
@@ -241,4 +245,4 @@ META-INF/spigot-boot/modules/tech.guilhermekaua.spigotboot.core.spigot.SpigotCor
 ```
 
 No manual module registration is required. Shading and relocation are handled by the `ModuleDiscovery` FQCN
-rewriting mechanism. See [Getting Started](GettingStarted) for the full Maven setup.
+rewriting mechanism. See [Getting Started](Home) for the full Maven setup.

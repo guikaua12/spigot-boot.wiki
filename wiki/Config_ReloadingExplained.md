@@ -89,7 +89,7 @@ A reload binds a fresh instance and updates the `ConfigRef` behind the config's 
 
 ### Injecting the manager
 
-The config manager is itself a bean. Inject it as `ConfigManager` for the platform agnostic surface, which is everything most plugins need. The concrete `SpigotConfigManager` is also injectable and adds Spigot specific methods, such as looking a config node up by name, but reaching for it ties your code to the Spigot implementation, so prefer the interface unless you need the extras.
+The config manager is itself a bean. Inject it as `ConfigManager` for the platform agnostic surface, which is everything most plugins need. The concrete `DefaultConfigManager` is also injectable and adds methods that are not on the interface, such as `getConfigNode(String)` for looking a config node up by name, but reaching for the concrete type ties your code to the implementation, so prefer the interface unless you need the extras. That implementation is platform neutral (the core config module registers it as a bean), not Spigot specific; the config-spigot module only contributes Bukkit type serializers.
 
 ### Reload safety rests on the field rules
 

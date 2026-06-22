@@ -11,7 +11,7 @@ These pages cover the `config-spigot` module: the Spigot/Paper implementation th
 ## Core Concepts
 
 - [Binding and Naming Explained](Config_BindingAndNamingExplained): how YAML keys map to fields, the naming strategies, renaming and hiding fields, defaults, nested objects, lists, and maps.
-- [Type Serializers Explained](Config_TypeSerializersExplained): the built in `Material`, `Sound`, `Particle`, `World`, `Location`, and `Duration` serializers, how the registry resolves them, and how to write your own.
+- [Type Serializers Explained](Config_TypeSerializersExplained): the built in `Material`, `Sound`, `World`, `Location`, and `Duration` serializers, how the registry resolves them, and how to write your own.
 
 ## Composition and Scale
 

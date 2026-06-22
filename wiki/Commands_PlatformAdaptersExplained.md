@@ -51,7 +51,7 @@ The `spigot-boot-commands` module provides everything platform-independent:
 - `CommandInvocationExecutor` -- method invocation with interceptor wrapping
 - Built-in argument resolvers for `String`, `boolean`, `int`, `long`, `float`, `double`, `Enum`, and `UUID`
 
-All of these are configured by `CommandsConfiguration` and auto-discovered through the module marker.
+Most of these are configured by `CommandsConfiguration` and auto-discovered through the module marker. The exception is `CommandCooldownInterceptor`: because it depends on a platform-supplied `CooldownManager`, it is declared as a `@Bean` in the platform-specific config (`SpigotCommandsConfiguration`), not in the shared `CommandsConfiguration`. The shared config only provides the cooldown policy (`FixedCommandCooldownPolicy`).
 
 ## What the adapter must supply
 
@@ -106,7 +106,7 @@ Creates `CommandInvocationPlan` objects from handler metadata. The shared `Comma
 
 ### 5. `CommandRouteFactory`
 
-Produces `CompiledRootCommand` objects from introspected metadata. Needs the pattern parser, invocation factory, replacement registry, text resolver chain, and completion resolver.
+Produces `CompiledRootCommand` objects from introspected metadata. Needs four dependencies: the pattern parser (`CommandPatternParser`), the replacement registry (`CommandReplacementRegistry`), the text resolver chain (`CommandTextResolverChain`), and the invocation factory (`CommandInvocationFactory`). There is no completion-resolver dependency.
 
 ### 6. `CommandRootCompiler`
 

@@ -188,14 +188,16 @@ multiple columns are involved.
 ## FK Column Mapping - When to Add an Explicit @Column
 
 By default, the FK column value for a `@ManyToOne` relationship is extracted from the related entity's ID and bound
-during INSERT. But it is **not included in UPDATE** unless you also map that column explicitly as a `@Column` field.
+during both INSERT and UPDATE, **whenever the relationship field is non-null**. On UPDATE the unmapped FK column is added
+to the SET clause (`resolveImplicitManyToOneJoinColumns` collects it and `CrudSqlGenerator.updateSql` appends it). The FK
+is omitted from UPDATE **only when the relationship field is null**.
 
 This is an intentional design choice: if you load a `Player` without loading their `guild` (which is the default), the
 `guild` field is `null`. If `guild_id` were included in UPDATE statements unconditionally, updating that player would
-nullify their guild assignment.
+nullify their guild assignment, so a null relationship is skipped rather than written.
 
-If you need to update the FK column, for example, to reassign a player to a different guild without loading the `Guild`
-entity, map the column explicitly:
+If you need to update the FK column **without loading the related entity at all**, for example, to reassign a player to a
+different guild while the `guild` field stays `null`, map the column explicitly:
 
 ```java
 @Column("guild_id")
@@ -276,9 +278,14 @@ The framework parses entity annotations into `EntityMetadata` objects exactly on
 cached metadata. Parsing happens at startup during auto-DDL and repository registration, so any annotation errors are
 caught immediately, not the first time a query runs.
 
-The parser handles the full class hierarchy. If you have a `BaseEntity<T>` with `@Column` fields, those fields are
-discovered and included in the metadata for every subclass. Generic type variables in inherited fields are resolved
-correctly.
+The parser handles the full class hierarchy. If you have a `BaseEntity` with `@Column` fields, those fields are
+discovered and included in the metadata for every subclass (the parser walks the superclass chain in
+`EntityMetadataParser.getAllFields`). One sharp edge: the parser stores each column's `field.getType()` directly and
+does **not** resolve type variables to their concrete arguments. A generic field such as `T id` declared on a
+`BaseEntity<UUID>` is mapped using its erasure (for example `Object` or `Serializable`), not `UUID`, which produces an
+incorrect SQL column type in auto-DDL. Type-variable resolution is applied only to the `JdbcRepository<T, ID>`
+declaration for repository discovery, never to entity fields, so prefer declaring inherited `@Column`/`@Id` fields with
+concrete types rather than relying on a generic type parameter.
 
 ## Validation at Startup
 
@@ -289,7 +296,11 @@ failure include:
 - Both `@Id` and `@EmbeddedId` on the same entity.
 - A `@OneToMany` or `@ManyToOne` field missing its `@JoinColumn`.
 - A composite FK (`@JoinColumns`) where any `@JoinColumn` is missing `referencedColumnName`.
-- A `@ManyToOne` with more than one `@JoinColumn` but no `@JoinColumns` container.
+- A `@ManyToOne` whose target has a single-column `@Id` but which supplies more than one join mapping (the parser
+  throws "requires exactly one join mapping for single-column target @Id"). This is a cardinality mismatch, not a
+  missing-container error. Because `@JoinColumn` is `@Repeatable(JoinColumns.class)`, multiple bare `@JoinColumn`
+  annotations are read identically to an explicit `@JoinColumns` wrapper, so omitting the container is never itself a
+  failure.
 
 Fail-fast behavior at startup is preferable to a `NullPointerException` the first time a production query runs. Fix
 annotation errors before you ship.

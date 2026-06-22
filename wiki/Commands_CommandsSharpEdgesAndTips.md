@@ -16,7 +16,7 @@ public class AdminCommand {
 }
 ```
 
-Placing `@CatchUnknown` inside a nested command group class is rejected at startup. The annotation only works at the root handler level. If you need to handle unknown input within a group, use `@DefaultCommand` on the group class instead.
+Placing `@CatchUnknown` inside a nested command group class is rejected at startup. The annotation only works at the root handler level. If you need to handle the default (no-subcommand) invocation within a command group, use `@DefaultCommand` on a method inside the group class instead. `@DefaultCommand` is method-only (`@Target(ElementType.METHOD)`), so it cannot go on the class. The group class itself carries `@Command`, and the introspector requires that type-level `@Command` path for a nested `@DefaultCommand` to be accepted.
 
 ## `SpigotBootCommand.getPermission()` returns null
 
@@ -46,7 +46,7 @@ In practice, this has been stable across many Spigot and Paper versions because 
 
 The `BukkitOfflinePlayerArgumentResolver` deliberately avoids calling `Bukkit.getOfflinePlayers()` during resolution. That method loads every player who has ever joined the server, which can be extremely expensive on large servers. Instead, the resolver uses targeted lookups: online player exact match first, then `Bukkit.getOfflinePlayer(name)` with existence validation.
 
-The `offlinePlayers` named completion does cache offline player names with a 30-second TTL and caps results at 20 entries. This is a performance safeguard for tab completion, not a limitation of the resolver itself.
+The `offlinePlayers` named completion (registered by `BukkitCommandCompletionRegistryCustomizer`) does not cache anything. It calls `Bukkit.getOfflinePlayers()` on every invocation and caps the result at 20 entries. The 30-second TTL cache lives elsewhere, in the resolver's own `defaultCompletionProvider()`, which refreshes the offline player names every 30 seconds and applies no entry cap. So the named completion is the capped-but-uncached path, and the resolver provider is the cached-but-uncapped path.
 
 ## Tab completion respects visibility
 
@@ -114,7 +114,7 @@ public class SettingsGroup {
 
 ## Greedy arguments must be the last parameter
 
-Only the last `PARSED` parameter of type `String` can be greedy (consuming all remaining input). If a `String` parameter is not last, it consumes exactly one token. This is enforced by the pattern parser -- there is no annotation to explicitly opt into greedy behavior. It is determined by position and type.
+Only the last `PARSED` parameter of type `String` can be greedy (consuming all remaining input). If a `String` parameter is not last, it consumes exactly one token. This is decided by `CommandParameterRoleResolver.isGreedy()`, which returns true only when the argument segment is the last segment and the parameter value type is `String`, and the resulting flag is applied during matching by the dispatcher (the pattern parser plays no part). There is no annotation to explicitly opt into greedy behavior. It is determined by position and type.
 
 ## `@DefaultValue` goes through the resolver
 
@@ -122,7 +122,7 @@ The default value string is not used directly as the parameter value. It is pass
 
 ## Permission checking happens before argument binding
 
-When a route has a `@Permission`, the permission is checked before any argument resolution. This means the sender gets a clean "no permission" message rather than a confusing "missing argument" or "invalid value" message for a command they cannot use anyway. It also means tab completions for gated routes are excluded entirely, as documented in [Tab Completion Explained](Commands_TabCompletionExplained.md#permission-gated-completions).
+When a route has a `@Permission`, the permission is checked before any argument resolution. This means the sender gets a clean "no permission" message rather than a confusing "missing argument" or "invalid value" message for a command they cannot use anyway. It also means tab completions for gated routes are excluded entirely, as documented in [Tab Completion Explained](Commands_TabCompletionExplained#permission-gated-completions).
 
 ## Interceptor `after` failures do not stop other interceptors
 
@@ -130,11 +130,11 @@ If an interceptor's `after()` hook throws an exception, the remaining `after()` 
 
 ## Cooldowns are non-consuming on failure
 
-As documented in [Cooldowns Explained](Commands_CooldownsExplained.md#non-consuming-semantics), binding failures, handler exceptions, and after-phase errors do not consume the cooldown. The sender can retry immediately. This is a deliberate design choice -- punishing senders for server-side errors or input validation failures would be poor UX.
+As documented in [Cooldowns Explained](Commands_CooldownsExplained#non-consuming-semantics), binding failures, handler exceptions, and after-phase errors do not consume the cooldown. The sender can retry immediately. This is a deliberate design choice -- punishing senders for server-side errors or input validation failures would be poor UX.
 
 ## Built-in resolver failure messages changed
 
-The built-in argument resolvers now raise keyed messages instead of routing through the generic `invalidArgumentValue`, so their default output is different. A bad integer that used to read `Invalid value 'oops' for argument: amount` now reads `'oops' is not a valid number.`, and an unknown player that used to read `Invalid value 'x' for argument: target` now reads `No player named 'x' is online.`. If you had tests or downstream `CommandMessages.invalidArgumentValue` overrides asserting the old text for these types, move them onto the keyed path described in [Resolver Messages](Commands_ResolverMessagesExplained.md). Custom resolvers that throw ordinary exceptions are unaffected and still use `invalidArgumentValue`.
+The built-in argument resolvers now raise keyed messages instead of routing through the generic `invalidArgumentValue`, so their default output is different. A bad integer that used to read `Invalid value 'oops' for argument: amount` now reads `'oops' is not a valid number.`, and an unknown player that used to read `Invalid value 'x' for argument: target` now reads `No player named 'x' is online.`. If you had tests or downstream `CommandMessages.invalidArgumentValue` overrides asserting the old text for these types, move them onto the keyed path described in [Resolver Messages](Commands_ResolverMessagesExplained). Custom resolvers that throw ordinary exceptions are unaffected and still use `invalidArgumentValue`.
 
 ## Unbound message placeholders are left verbatim
 

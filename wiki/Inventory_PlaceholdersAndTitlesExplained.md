@@ -66,7 +66,9 @@ The module ships title updaters for these revisions:
 | 1.12.2 | `v1_12_R1` | bundled NMS updater |
 | 1.8.8 | `v1_8_R3` | bundled NMS updater |
 
-The dispatch is static rather than reflective, so a shaded, minimized build keeps the one class it needs and the JVM links only that branch. A server whose revision cannot be detected, or a pre-1.20 revision the module does not ship, throws an `IllegalStateException` on the first title update, with a message listing the supported versions and telling you to register a custom `TitleUpdater` bean.
+The dispatch is static rather than reflective, so a shaded, minimized build keeps the one class it needs and the JVM links only that branch. A server reporting a versioned CraftBukkit revision below 1.20 that the module does not ship (a matched `vX_Y_RZ` suffix with no case in the switch) throws an `IllegalStateException`, with a message listing the supported versions and telling you to register a custom `TitleUpdater` bean. A server whose revision cannot be detected (no versioned package suffix, so the suffix comes back null) does not throw; the selector falls back to the public Bukkit API path (`InventoryView#setTitle`), exactly as on 1.20 and newer.
+
+The exception is thrown eagerly, not on the first title update. The default `TitleUpdater` bean factory calls `InventoryApiNMS.getTitleUpdater()` when the bean is constructed, which is during context initialization at plugin startup, as the `ViewEngine` component is wired with the bean. So on an unsupported pre-1.20 server the plugin fails to enable, even if no view ever changes a title.
 
 That exception is also the escape hatch. If you run a version outside the supported set, or you have your own title-setting code, declare a `TitleUpdater` bean and the default selector steps aside:
 

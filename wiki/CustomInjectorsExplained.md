@@ -78,10 +78,9 @@ The same `CustomInjector` can handle all three by inspecting the type and annota
 
 ## InjectionResult
 
-Three factory methods cover every outcome:
+Two factory methods cover every outcome:
 
-- `InjectionResult.handled(value)`: the injector takes responsibility and provides a value. The value may be `null`.
-- `InjectionResult.handled(null)`: explicitly injects `null`. The container does not fall through to other injectors or the default pipeline.
+- `InjectionResult.handled(value)`: the injector takes responsibility and provides a value. The value may be `null`. Calling `handled(null)` is not a separate factory; it is this same `handled(Object)` method invoked with a `null` argument, which explicitly injects `null` and stops the container from falling through to other injectors or the default pipeline.
 - `InjectionResult.notHandled()`: the injector declines. The container moves to the next injector in the chain, or to the default bean lookup if no injector handles the point.
 
 ## Execution order
@@ -163,7 +162,7 @@ If two customizers both add an injector with `getOrder() == 0`, the resulting in
 
 ## The FolderConfigInjector example
 
-`FolderConfigInjector` in `platform-spigot/config-spigot` is the canonical real-world example. It handles two types:
+`FolderConfigInjector` in the `config` module (package `tech.guilhermekaua.spigotboot.config.injector`) is the canonical real-world example. It handles two types:
 
 - `FolderConfigRef<T>`: a live reference to a folder-based configuration object.
 - `FolderConfigSnapshot<T>`: a snapshot copy.
@@ -183,7 +182,7 @@ public class WorldConfiguration {
 
 The injector handles the field solely because the raw type matches. No `@Inject` annotation is involved.
 
-`FolderConfigInjector` and `ConfigRefInjector` are both registered by `ConfigConfiguration` in `config-spigot`, which exposes a `CustomInjectorRegistryCustomizer` bean from a `@Configuration` class, exactly as the pattern above shows.
+`FolderConfigInjector`, `ConfigRefInjector`, and `ConfigValueInjector` are all registered by `ConfigConfiguration` in the `config` module, whose `configInjectors()` `@Bean` returns a `CustomInjectorRegistryCustomizer`, exactly as the pattern above shows. The separate `ConfigConfiguration` in `config-spigot` registers no custom injectors: it exposes only a `TypeSerializerRegistryCustomizer` (the `bukkitTypeSerializers()` bean).
 
 ## When to use a custom injector vs. a @Bean
 

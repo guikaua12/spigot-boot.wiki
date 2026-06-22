@@ -34,7 +34,7 @@ The Bukkit adapter registers four named completion providers through `BukkitComm
 | ID | What it completes | Filtering | Notes |
 |---|---|---|---|
 | `onlinePlayers` | Online player names | Prefix match (case-insensitive), visibility-aware (`canSee()`) | Hidden players are excluded |
-| `offlinePlayers` | Offline player names | Prefix match, max 20 results | 30-second TTL cache to avoid expensive lookups |
+| `offlinePlayers` | Offline player names | Prefix match (case-insensitive), max 20 results | Iterates `Bukkit.getOfflinePlayers()` on every Tab press, no cache |
 | `worlds` | Loaded world names | None | All worlds from `Bukkit.getWorlds()` |
 | `materials` | All `Material` enum values | None | Lowercased names |
 
@@ -42,9 +42,15 @@ The Bukkit adapter registers four named completion providers through `BukkitComm
 
 The `onlinePlayers` completion respects Bukkit's player visibility. If a sender has vanished players hidden via `Player.hidePlayer()`, those players will not appear in their tab completions. This is handled through `Player.canSee()` checks -- when the sender is a `Player`, only visible players are suggested.
 
-### Offline player caching
+### Offline player completion: two separate providers
 
-The `offlinePlayers` completion caches player names with a 30-second TTL to avoid calling `Bukkit.getOfflinePlayers()` on every Tab press. Results are limited to 20 entries to keep the completion popup manageable. This is a deliberate performance trade-off -- the `BukkitOfflinePlayerArgumentResolver` never scans all offline players during resolution itself, it uses targeted lookups.
+There are two distinct offline-player completion sources, and they behave differently. Do not conflate them.
+
+The named `offlinePlayers` provider (registered in `BukkitCommandCompletionRegistryCustomizer`) has no cache. It iterates `Bukkit.getOfflinePlayers()` on every Tab press, does case-insensitive prefix matching against the typed input, and stops once it has collected 20 entries to keep the popup manageable.
+
+The `OfflinePlayer` resolver's default completions are a separate provider, `BukkitOfflinePlayerArgumentResolver.defaultCompletionProvider()`. That one caches all offline-player names with a 30-second TTL (it only re-scans `Bukkit.getOfflinePlayers()` when more than 30 seconds have elapsed since the last refresh), then prefix-filters the cached list. It applies no 20-entry cap. The resolver's own `resolve()` method never scans all offline players, it uses targeted lookups (`Bukkit.getPlayerExact` then `Bukkit.getOfflinePlayer`).
+
+So the 20-result cap belongs to the named `offlinePlayers` provider and the 30-second cache belongs to the resolver default; no single provider has both.
 
 ## Permission-gated completions
 
@@ -121,7 +127,7 @@ Here, `@Completion("offlinePlayers")` overrides the `OfflinePlayer` resolver's d
 
 ## Completion on methods
 
-`@Completion` can also be placed on the method itself. When placed on a method, it applies to all `PARSED` parameters of that method that do not have their own `@Completion` annotation.
+`@Completion` can also be placed on the method itself. A method-level `@Completion` holds one or more whitespace-separated completion IDs, and those IDs are mapped positionally onto the command's parsed argument tokens in declaration order: the Nth ID applies to the Nth parsed token. The mapping skips any token whose parameter already carries its own parameter-level `@Completion`, and it only covers tokens while N stays within the number of IDs supplied. It is not a broadcast of one ID to every parsed parameter.
 
 ```java
 @Command("warp <destination>")
@@ -129,4 +135,14 @@ Here, `@Completion("offlinePlayers")` overrides the `OfflinePlayer` resolver's d
 public void warp(@Sender Player player, String destination) { ... }
 ```
 
-This is a convenience for methods with a single parsed parameter, avoiding the need to annotate the parameter directly.
+With a single ID, only the first parsed token (`destination`) gets the `warpNames` completion. This is the common convenience case: one ID for a method with a single parsed parameter, avoiding the need to annotate the parameter directly.
+
+To complete several tokens, supply several IDs separated by whitespace. The first ID applies to the first parsed token, the second to the second, and so on:
+
+```java
+@Command("tp <from> <to>")
+@Completion("onlinePlayers onlinePlayers")
+public void tp(@Sender CommandSender sender, Player from, Player to) { ... }
+```
+
+Any parsed token beyond the number of supplied IDs receives no method-level completion and falls back to the resolver default. So `@Completion("onlinePlayers")` on a two-token method completes only the first token; the second token still relies on its resolver's `defaultCompletionProvider()`.

@@ -48,8 +48,9 @@ by default, you only discover it when the server starts lagging.
 
 We solve both problems with **explicit loading**. Relationships are never loaded unless you call `include()`. When you
 do include relationships, they are loaded via **batched secondary queries** using `IN` clauses, not JOINs, not
-per-entity subqueries. The result is always exactly `1 + number_of_included_relationships` queries, regardless of how
-many entities come back.
+per-entity subqueries. The query count scales with the number of included relationships (one main query plus at least
+one secondary query per include), not with the number of result rows. Very large parent sets split each secondary query
+into a few chunked statements (see IN Clause Chunking below), but you never get the per-row explosion of lazy loading.
 
 The design is inspired by Ecto's `preload`. We studied Spring Data JDBC's Aggregate Root model and explicitly rejected
 it, its all-or-nothing loading is incompatible with a game server that might load hundreds of entities simultaneously
@@ -109,26 +110,31 @@ When you call `.include("quests")`, the framework does not join. It:
 3. Executes one `SELECT ... WHERE fk_column IN (?, ?, ...)` query for the entire batch.
 4. Distributes the results back to the parent entities in memory.
 
-This gives you exactly **2 queries for any result set size**. Load 1 player or load 10,000 players, including their
-quests is always one more query.
+This keeps the query count tied to **how many relationships you include, not how many rows come back**. Loading 1
+player or loading 10,000 players, including their quests costs the same single secondary query, as long as the parent
+IDs fit in one `IN` list. When they do not fit, that secondary query is split into a handful of chunked statements (see
+IN Clause Chunking below), so the count grows with the number of chunks, never with the number of rows individually.
 
-For multiple `include()` calls, each relationship adds one more query:
+For multiple `include()` calls, each relationship adds at least one more query:
 
 ```java
 playerRepo.select()
-    .include("quests")   // +1 query
-    .include("guild")    // +1 query
+    .include("quests")   // +1 query (more if the parent IDs span several chunks)
+    .include("guild")    // +1 query (more if the FK values span several chunks)
     .fetchAll();
 ```
 
-Total: 3 queries. Always.
+So a typical small result set costs 3 queries here (1 main plus 1 per include); large parent sets cost a few more
+because of chunking.
 
 ### IN Clause Chunking
 
 Different databases impose limits on how many bind parameters a single statement can have. SQLite allows 999, MySQL
-allows 65535. The framework automatically chunks large `IN` lists to respect these limits. If you load 2000 players with
-their quests in SQLite, the framework splits the quest query into multiple batches of at most 999 IDs each. You never
-need to think about this, it is handled transparently.
+allows 65535. The framework automatically chunks large `IN` lists to respect these limits, splitting each secondary
+query into batches of at most `maxBindParameters / columnsPerKey` keys (so 999 keys per chunk for a single-column key in
+SQLite). If you load 10,000 players with their quests in SQLite, the quest query runs as `ceil(10000 / 999) = 11`
+chunked statements, so that one include costs 11 secondary queries on top of the main query, not 1. You never need to
+think about this, it is handled transparently.
 
 ## Filtering Included Relationships
 
@@ -184,7 +190,7 @@ The inverse:
 ```java
 // Players with no guild
 playerRepo.select()
-    .whereDoesntHave("guild")
+    .whereDoesntHave("guild", q -> {})
     .fetchAll();
 ```
 
@@ -195,6 +201,10 @@ WHERE NOT EXISTS (SELECT 1
                   FROM guilds
                   WHERE guilds.id = players.guild_id)
 ```
+
+Both `whereHas(String, Consumer<IncludeQuery>)` and `whereDoesntHave(String, Consumer<IncludeQuery>)` take the filter
+lambda as a required second argument (there is no single-argument overload). When you have no extra condition to apply,
+pass an empty lambda, `q -> {}`, as shown above.
 
 The mental model: `.whereHas()` and `.whereDoesntHave()` affect **which rows come back**. `.include()` affects **what
 data is attached to the rows that come back**. They are independent and can be combined freely:

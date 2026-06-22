@@ -32,7 +32,7 @@ The serializer layer is also the seam where you extend the system. A type the fr
 
 The platform agnostic defaults cover the scalars you would expect: `String`, `boolean`, `int`, `long`, `double`, `float`, `short`, `byte`, `char` (both the primitive and boxed forms), and `java.util.UUID`. A `UUID` reads and writes as its standard hyphenated string. Numbers parse from the YAML value and report a clear error if the text is not a number; a boolean reads `true`, `yes`, `1`, or `on` as true and any other text as false, so a present but malformed boolean value degrades to false rather than throwing.
 
-On top of those, the Spigot module registers serializers for six Bukkit and Java types. The exact formats matter, so here they are precisely.
+The core config module also registers a `Duration` serializer in its defaults, alongside the scalars above. On top of those, the Spigot module registers serializers for four Bukkit types: `Material`, `Sound`, `World`, and `Location`. The exact formats matter, so here they are precisely.
 
 `Material` reads from its enum name, the same constant you would pass to `Material.valueOf`:
 
@@ -40,7 +40,7 @@ On top of those, the Spigot module registers serializers for six Bukkit and Java
 spawn_block: DIAMOND_BLOCK
 ```
 
-`Sound` and `Particle` also read from their enum names. The text is upper cased and spaces become underscores before lookup, and for `Sound` dots become underscores too, so a key like `block.note_block.harp` resolves to the constant `BLOCK_NOTE_BLOCK_HARP`. An unknown sound or particle is an error.
+`Sound` reads from its enum name on enum era servers. The text is upper cased and dots, spaces, and colons become underscores before lookup, and a leading `MINECRAFT_` namespace prefix is stripped, so a key like `block.note_block.harp` resolves to the constant `BLOCK_NOTE_BLOCK_HARP`. On servers where `Sound` is a registry backed interface rather than an enum (MC 1.21.3 and later), supply a namespaced key such as `minecraft:entity.player.levelup` instead. An unknown sound is an error.
 
 `World` reads from a world name and resolves it through Bukkit at bind time:
 
@@ -71,7 +71,7 @@ spawn:
 
 Either shape binds to a `Location`. As with `World`, an unresolved world name yields a location with a null world rather than an error. When the framework writes a `Location` back out it always uses the map form, and it omits `yaw` and `pitch` when both are zero.
 
-`Duration` (the `java.time.Duration` type) reads a number followed by a unit:
+`Duration` (the `java.time.Duration` type, registered by the core config module rather than the Spigot module) reads a number followed by a unit:
 
 ```yaml
 round_length: 5m
@@ -130,4 +130,4 @@ The registry stores serializers keyed by exact `Class`. When binding a field, it
 
 ### The Bukkit serializers track an enum era API
 
-`Sound` and `Particle` are handled as Java enums, through `valueOf` and `name()`. On Bukkit and Paper versions where these became registry backed interfaces rather than enums, that approach does not apply, so treat these two serializers as tied to the enum era API the module compiles against. `Material` uses a legacy aware lookup and the non namespaced `Material.getMaterial`, so a namespaced string like `minecraft:diamond` is not recognized; use the plain constant name. These are revisited in [Config Sharp Edges and Tips](Config_ConfigSharpEdgesAndTips#bukkit-serializers-have-version-sensitive-edges).
+`Sound` is handled through `SoundCompat`, which uses `valueOf` and `name()` on enum era servers and falls back to namespaced registry lookup where `Sound` became a registry backed interface rather than an enum (MC 1.21.3 and later), so the same config works across versions. `Material` uses a legacy aware lookup through `TypeUtil.getMaterialFromLegacy`, which tries `Material.valueOf(name)` first and then `Material.valueOf("LEGACY_" + name)`. It never goes through a namespaced lookup, so a namespaced string like `minecraft:diamond` is not recognized; use the plain constant name such as `DIAMOND`. These are revisited in [Config Sharp Edges and Tips](Config_ConfigSharpEdgesAndTips#bukkit-serializers-have-version-sensitive-edges).

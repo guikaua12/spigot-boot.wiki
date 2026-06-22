@@ -57,7 +57,7 @@ item.set(ctx, Material.EMERALD.name());
 clicks.update(ctx, n -> n + 1);
 ```
 
-`update` is the safe way to increment or append, because it reads and writes atomically against the session's storage in one call. Its function runs exactly once on the current value, so side effects inside it are fine. All three are main-thread only, which is never a constraint inside a handler, since handlers already run on the main thread.
+`update` is the safe way to increment or append, because it reads and writes atomically against the session's storage in one call. Its function runs exactly once on the current value, so side effects inside it are fine. Only `set` and `update` are main-thread only (they call `ThreadUtils.assertMainThread` and throw an `IllegalStateException` off the main server thread); `get` is callable from any thread, though the value it returns is only coherent on the main thread. Inside a handler this distinction never matters, since handlers already run on the main thread.
 
 ## Making components react
 

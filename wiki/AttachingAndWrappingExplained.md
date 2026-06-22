@@ -4,7 +4,12 @@
 Zombie zombie = world.spawn(location, Zombie.class);
 
 ControlledEntity<Zombie> controlledZombie = platform().get(zombie);
-controlledZombie.setController(new WrappedZombieController(zombie.getLocation().clone()));
+controlledZombie.setController(new EntityController<Zombie>() {
+    @Override
+    public void onTick(@NotNull EntityTickContext<Zombie> context) {
+        // hold the zombie near its anchor every tick
+    }
+});
 ```
 
 `platform().get(zombie)` is the handoff point where an already-existing Bukkit entity becomes a managed `ControlledEntity`. That matters when your plugin did not create the zombie through the custom entity runtime in the first place, but you still need controller ownership, packet and tracker behavior, and a stable handle you can keep working with afterward.
@@ -25,9 +30,9 @@ The simplest path is a wrap flow. It starts from a normal Bukkit zombie, then do
 - call `platform().get(zombie)` to attach the runtime to that existing entity
 - configure the wrapped Bukkit zombie, then install a controller on the returned `ControlledEntity<Zombie>`
 
-That flow is intentionally simple. It shows that wrap is not a separate entity type or a fake copy. You keep the same Bukkit zombie, but now you also have the managed handle that exposes controller and network controller ownership.
+That flow is intentionally simple. It shows that wrap is not a separate entity type or a fake copy. You keep the same Bukkit zombie, but now you also have the managed handle that exposes controller ownership through `controller()`, `setController(EntityController<T>)`, and `clearController()`.
 
-A more advanced attach flow still starts from an already spawned Bukkit zombie, but it goes further by attaching both a `WrappedZombieController` and a `ViewerCycleNetworkController`, then recording proof that the runtime rebound to the same live entity instead of duplicating it.
+A more advanced attach flow still starts from an already spawned Bukkit zombie, but it goes further by installing a single behavior controller through `setController(EntityController<T>)` (a `ControlledEntity` has exactly one controller channel), then recording proof that a second `platform().get(zombie)` lookup rebound to the same live entity instead of duplicating it.
 
 If the wrap flow answers "can I take control of this zombie now," a more advanced attach flow answers "can I attach to it without breaking identity or tracker state." That is where attach becomes more than convenience and starts proving runtime ownership in a user-visible way. The metadata side of that handoff is covered in [Metadata Synchronization](MetadataSyncExplained), and the next runtime guardrail after attach lives in [Version Support](VersionSupportExplained).
 
@@ -49,4 +54,4 @@ An attach flow exposes three user-facing signals that tell you the attach path b
 
 `trackerRebound` shows that the rebound handle is the same attached entity and is still hooked. This is the user-facing signal that packet and tracker ownership stayed coherent when the runtime looked the zombie up again. When that matters to your feature, keep [Packet and Tracker Control Explained](PacketAndTrackerControlExplained) nearby, because tracker rebound is really about observer coherence, not just about getting the same Java object back.
 
-Together, those signals tell a practical story: the entity identity stayed stable, no duplicate controlled spawn appeared, and the tracker-facing runtime binding stayed attached. That is exactly the kind of proof you need when your plugin did not control the original spawn moment but still needs reliable ownership afterward. If you want the network controller side of that proof, continue with [Packet and Tracker Control](PacketAndTrackerControlExplained) after this page.
+Together, those signals tell a practical story: the entity identity stayed stable, no duplicate controlled spawn appeared, and the tracker-facing runtime binding stayed attached. That is exactly the kind of proof you need when your plugin did not control the original spawn moment but still needs reliable ownership afterward. The attach path returns a plain `ControlledEntity<T>` carrying one `EntityController<T>`, so once those signals hold you are working with the same single-controller handle a fresh spawn would have given you.

@@ -81,7 +81,7 @@ For a value you would rather express as a string and have parsed, `@Default` sup
 private int teleportWarmupSeconds;
 ```
 
-`@Default` parses into `String`, the four boxed or primitive number families, and `boolean`. It does not parse arbitrary types, so use a field initializer for anything richer than a scalar.
+`@Default` parses into `String`, `boolean` (or `Boolean`), and three numeric families: `int`/`Integer`, `long`/`Long`, and `double`/`Double`. It does not parse `float`, `short`, `byte`, `BigInteger`/`BigDecimal`, or any other type; for those the parse returns null and the default is silently not applied, so use a field initializer for anything richer than these scalars.
 
 A missing key never throws. The binder navigates to a virtual node, sees there is nothing there, and falls back to your default. This is why a half written config file still produces a usable object.
 
