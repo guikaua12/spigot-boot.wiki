@@ -72,7 +72,7 @@ Step 4 is important. `@Bean` results are not raw factory outputs. They go throug
 
 ## initializeBean: the shared post-construction pipeline
 
-`DependencyManager.initializeBean(instance)` runs three steps in order:
+`DependencyManager.initializeBean(definition, rawInstance)` takes the bean's `BeanDefinition` and the raw instance, and runs three steps in order:
 
 1. setter injection: any `@Inject`-annotated setter on the instance is called with the resolved dependency
 2. field injection: any `@Inject`-annotated field on the instance is set
@@ -117,12 +117,12 @@ Putting the definitions in separate `@Configuration` classes avoids the sibling-
 
 ## @ConditionalOnMissingBean: the override pattern
 
-The intended use of `@ConditionalOnMissingBean` on a `@Bean` method is to provide a default implementation that users of your library or module can replace.
+The intended use of `@ConditionalOnMissingBean` on a `@Bean` method is to provide a default implementation that users of your library or module can replace. To make that work you must name the type (or qualifier name) explicitly. `OnMissingBeanCondition` reads only the annotation's `value()` and `name()`; it does not infer the `@Bean` method's return type. A bare `@ConditionalOnMissingBean` with neither `value` nor `name` set always evaluates to `true`, so the annotated `@Bean` is always registered and never actually checks for a user-supplied bean.
 
 ```java
 // In your module's configuration
 @Bean
-@ConditionalOnMissingBean
+@ConditionalOnMissingBean(CacheStrategy.class)
 public CacheStrategy defaultCacheStrategy() {
     return new InMemoryCacheStrategy();
 }

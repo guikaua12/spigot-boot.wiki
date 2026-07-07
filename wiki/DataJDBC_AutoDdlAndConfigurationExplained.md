@@ -21,14 +21,14 @@ public class Player {
 }
 ```
 
-The above entity would generate this DDL on startup when auto-DDL is enabled:
+The above entity would generate this DDL on startup when auto-DDL is enabled (shown here for the SQLite dialect, which double-quotes identifiers and maps `UUID` to `TEXT`):
 
 ```sql
 CREATE TABLE IF NOT EXISTS "players" (
-    "id" VARCHAR(36) NOT NULL,
+    "id" TEXT NOT NULL,
     "name" TEXT NOT NULL,
     "level" INTEGER NOT NULL,
-    "guild_id" VARCHAR(36),
+    "guild_id" TEXT,
     PRIMARY KEY ("id")
 )
 ```
@@ -41,7 +41,7 @@ Auto-DDL creates tables on startup from your entity annotations. It sounds conve
 
 - **It only creates, never alters.** Add a `@Column`, and nothing happens to an existing table. The column exists in Java but not in the database. Your code silently breaks at runtime.
 - **It hides your schema.** There is no authoritative SQL file describing your database. When something goes wrong in production, you have to reverse-engineer the schema from Java annotations and whatever tables happen to exist.
-- **It makes migrations invisible.** Real plugins evolve: columns are renamed, tables are split, indexes are added. Auto-DDL has no concept of versions or change history. Every non-trivial schema change requires manual intervention anyway — you might as well own the schema from the start.
+- **It makes migrations invisible.** Real plugins evolve: columns are renamed, tables are split, indexes are added. Auto-DDL has no concept of versions or change history. Every non-trivial schema change requires manual intervention anyway, you might as well own the schema from the start.
 - **It gives a false sense of safety.** Because auto-DDL is non-destructive, it feels safe to leave on. But "non-destructive" means it also does nothing useful after the first run, making it misleading rather than helpful.
 
 The right time to lean on auto-DDL is during initial development when you are still figuring out your data model and have no real data to protect. As soon as the schema stabilises, replace it with an explicit approach.
@@ -141,14 +141,26 @@ Column definitions are generated from:
 
 All `@Column` and `@Id` fields are generated as `NOT NULL`. Implicit FK columns from `@ManyToOne` relationships do not
 carry a `NOT NULL` constraint, since the relationship field may be nullable in the application, the framework leaves
-the nullability decision to you. Column types are resolved by calling `dialect.mapJavaTypeToSqlType(fieldType)`.
+the nullability decision to you. Column types are resolved by calling `dialect.mapJavaTypeToSqlType(resolveStoredJavaType(col))`. For a plain
+column the resolved type is the field's Java type, but for a column with an `AttributeConverter` it is the converter's
+stored (target) type, not the raw field type.
 
-For a `UUID` primary key:
+For a `UUID` primary key, the column type depends on the dialect. Under SQLite (double-quoted identifiers), `UUID`
+maps to `TEXT`:
 
 ```sql
-"id" VARCHAR(36) NOT NULL,
+"id" TEXT NOT NULL,
 PRIMARY KEY ("id")
 ```
+
+Under MySQL (backtick identifiers), `UUID` maps to `VARCHAR(255)`:
+
+```sql
+`id` VARCHAR(255) NOT NULL,
+PRIMARY KEY (`id`)
+```
+
+No dialect emits `VARCHAR(36)` for a `UUID` column.
 
 For an `IDENTITY` primary key (SQLite):
 

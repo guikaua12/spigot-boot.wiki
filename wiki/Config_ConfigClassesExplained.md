@@ -54,7 +54,7 @@ This module is the Spigot side of a two module design. The platform agnostic `co
 </dependency>
 ```
 
-Use the same version as the rest of your Spigot Boot dependencies. On startup `SpigotConfigModule` runs early, before your own components are instantiated, so your configs exist as beans by the time anything asks for them.
+Use the same version as the rest of your Spigot Boot dependencies. On startup `ConfigModule` runs early, before your own components are instantiated, so your configs exist as beans by the time anything asks for them. `ConfigModule` is platform neutral (the same module serves Spigot and Bungee) and lives in the `config` module, so `config-spigot` simply supplies the YAML loader and Bukkit type serializers that it builds on.
 
 ### Write a config class
 
@@ -140,6 +140,6 @@ Second, the config class needs a no argument constructor. The proxy is built by 
 
 ### When registration happens
 
-`SpigotConfigModule` runs during module initialization with a high priority, after the core Spigot module but before your default ordered components. It hands off to `ConfigRegistry`, which scans your plugin's base package for `@Config` classes, validates each one, registers it with the config manager, builds its proxy, and registers that proxy as a bean. Single configs are processed first, then folder configs (see [Folder Configs Explained](Config_FolderConfigsExplained)), and only then are all configs bound in one pass. Binding is deferred to that final pass because configs can reference each other, and the framework needs every config's raw data on hand before it can resolve those links in the right order. See [References Explained](Config_ReferencesExplained) for how that ordering is computed.
+`ConfigModule` runs during module initialization at `@Order(-500)`, after the platform core module (`@Order(-1000)`, which registers the plugin) but before your default ordered components. It hands off to `ConfigRegistry.registerConfigs`, which scans your plugin's base package for `@Config` classes, validates each one, registers it with the config manager, builds its proxy, and registers that proxy as a bean. Single configs are processed first, then folder configs (see [Folder Configs Explained](Config_FolderConfigsExplained)), and only then are all configs bound in one pass. Binding is deferred to that final pass because configs can reference each other, and the framework needs every config's raw data on hand before it can resolve those links in the right order. See [References Explained](Config_ReferencesExplained) for how that ordering is computed.
 
 Because binding happens during startup, a config class is fully populated by the time your components are constructed. You can read config values in a constructor or an `@OnEnable` callback without worrying about ordering.

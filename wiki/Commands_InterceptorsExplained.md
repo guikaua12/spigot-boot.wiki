@@ -153,7 +153,7 @@ Understanding the execution order is critical when combining multiple intercepto
 
 ### `before` phase -- forward order
 
-Interceptors execute in sorted order: all global interceptors first, then annotation interceptors, ordered by their `getOrder()` value, then class name, then annotation type name as tiebreakers.
+Global and annotation interceptors are merged into a single list and sorted together, purely by `getOrder()` value, then bean class name, then annotation type name as tiebreakers. There is no global-before-annotation grouping: a global interceptor with a higher order runs after an annotation interceptor with a lower order, and an annotation interceptor with a lower order runs before the globals.
 
 If any interceptor returns `stopExecution()`, execution halts immediately. No further `before` hooks run, no argument binding happens, and the handler method is never invoked.
 

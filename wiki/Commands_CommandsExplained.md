@@ -35,7 +35,7 @@ Add the Bukkit adapter module to your Maven project. It transitively pulls in th
 
 ```xml
 <dependency>
-    <groupId>tech.guilhermekaua.spigotboot</groupId>
+    <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-commands-spigot</artifactId>
     <version>${spigot-boot.version}</version>
 </dependency>
@@ -111,7 +111,7 @@ This is the module most Spigot plugin developers should depend on. It transitive
 
 ### `spigot-boot-commands-config-spigot` -- the config bridge (optional)
 
-An optional module that lets command annotation values reference Spigot Boot config files using `${configName:path.to.value}` syntax. Without this module, `${...}` in annotation strings is treated as literal text. See [Text Customization Explained](Commands_TextCustomizationExplained.md#config-bridge) for details.
+An optional module that lets command annotation values reference Spigot Boot config files using `${configName:path.to.value}` syntax. Without this module, `${...}` in annotation strings is treated as literal text. See [Text Customization Explained](Commands_TextCustomizationExplained#config-bridge) for details.
 
 ## Annotation reference
 

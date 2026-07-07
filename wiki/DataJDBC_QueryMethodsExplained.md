@@ -30,9 +30,11 @@ List<Player> findByLevelAndGuild(
 );
 ```
 
-The framework parses the SQL once at class load time, replaces each `:paramName` with a positional JDBC `?`, records the
-parameter name order, and caches the result. On each invocation, method arguments are bound by name. If a `@Param`
-annotation is missing or names don't match, startup validation will catch it.
+The framework parses the SQL lazily on the first invocation of each query method (not at class load time), replaces each
+`:paramName` with a positional JDBC `?`, records the parameter name order, and caches the parsed template per method. On
+each invocation, method arguments are bound by name. If a `@Param` binding is missing or names don't match, the failure
+surfaces at runtime on the first call, not at startup: `toPositionalParams` throws `IllegalStateException` with a
+message like `@Query method ... is missing @Param binding for ':paramName'`.
 
 Named parameters make your SQL readable and robust: renaming a method parameter does not silently break the binding as
 long as the `@Param` annotation is updated to match.
@@ -49,9 +51,13 @@ The return type of a `@Query` method determines how the framework executes the q
 | `long`        | Scalar query, for `COUNT(*)`, `SUM()`, or similar aggregate. Reads first column of first row.                  |
 | `int`         | Update count, for `INSERT`, `UPDATE`, `DELETE`, or `CALL`. Returns `PreparedStatement.executeUpdate()` result. |
 
-For `long` and `int` return types, the query is executed as an update if the return type is `int`, or as a query with
-scalar result reading if the return type is `long`. This allows you to write both SELECT-count and DML queries through
-the same annotation:
+For `long` and `int` return types, whether the query runs as a scalar SELECT or as an update is decided by the SQL
+itself, not by the Java return type. The framework checks whether the trimmed SQL starts with `SELECT` or `WITH`
+(case-insensitive). If so it runs a scalar query and reads the first column of the first row, otherwise it runs an update
+and returns the affected-row count. The declared return type (`int`, `long`, `Integer`, `Long`, `boolean`, and so on)
+only governs how that resulting value is converted afterward. So a `SELECT COUNT(*)` declared as `int` still runs as a
+scalar query, and a DML statement declared as `long` still runs as an update. This lets you write both SELECT-count and
+DML queries through the same annotation:
 
 ```java
 @Query("SELECT COUNT(*) FROM players WHERE active = :active")
@@ -79,7 +85,8 @@ Rules:
 - If the SQL already has an `ORDER BY`, the `Pageable`'s sort is ignored.
 
 The framework executes two queries: the data query with LIMIT/OFFSET applied, and a
-`SELECT COUNT(*) FROM (your_sql) AS count_query` for the total. Both use the same parameter bindings.
+`SELECT COUNT(*) FROM (your_sql) AS __spigot_boot_count__` for the total (any top-level `ORDER BY` is stripped from
+`your_sql` before it is wrapped). Both use the same parameter bindings.
 
 ```java
 Page<Player> page = playerRepo.findByGuild(
@@ -88,7 +95,12 @@ Page<Player> page = playerRepo.findByGuild(
 );
 ```
 
-Violation of these rules is caught at startup when the repository is validated, not at runtime.
+Only one of these rules is checked at startup, when the repository is validated: a `Page`-returning `@Query` method must
+declare exactly one `Pageable` parameter. The rest are enforced (or applied) at runtime on first invocation. Returning
+`Page` from a non-SELECT statement throws `IllegalStateException` from `execute`, a SQL string that already declares a
+top-level `LIMIT`/`OFFSET` throws `IllegalStateException` ("... already declares LIMIT/OFFSET ...") from the paged
+execution path, and the `ORDER BY` handling (append the `Pageable` sort or leave an existing one in place) is performed
+at execution time rather than validated at startup.
 
 ## Relationship Hydration on @Query
 
@@ -136,10 +148,11 @@ relationship loading fires on the page of results after pagination is applied.
 
 ## Query Caching
 
-The framework parses each `@Query` SQL string once, at repository registration time during the `MODULES` startup phase.
-The parsed query, with `:paramName` placeholders replaced by positional `?` and the parameter name order recorded, is
-cached per method. Every subsequent invocation reuses the cached, pre-parsed query. There is no per-call SQL parsing
-overhead.
+The framework parses each `@Query` SQL string lazily, on the first invocation of the method, not at repository
+registration time. Repository registration during the `MODULES` startup phase only validates method signatures and
+registers the proxy bean, it never reads the SQL. The first call parses the query (with `:paramName` placeholders
+replaced by positional `?` and the parameter name order recorded) and caches the result per method, so every subsequent
+invocation reuses the cached, pre-parsed query with no further SQL parsing overhead.
 
 ## The Query Builder Alternative
 

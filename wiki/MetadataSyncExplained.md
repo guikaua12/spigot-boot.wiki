@@ -1,63 +1,72 @@
-# Metadata Synchronization
+# Entity Data and State
 
 ```java
-Zombie zombie = entity.bukkitEntity();
+SpawnedEntity<Zombie> spawned = platform().spawn(template, location, spawn -> {
+    spawn.data("origin", "spawner-42");
+    spawn.data("tier", 3);
+});
 
-EntityNetworkMetadataSnapshot initialSnapshot = platform().networkMetadataContract().initialSnapshot(new BukkitMetadataSource(zombie, false));
+// immutable spawn-time data, read back later
+CustomEntityDataView data = spawned.data();
+int tier = data.getRequired("tier", Integer.class);
 
-zombie.setCustomName("Metadata Dirty Zombie Updated");
-
-EntityNetworkMetadataDelta delta = platform().networkMetadataContract().dirtyDelta(new BukkitMetadataSource(zombie, true));
+// mutable per-instance live state
+spawned.state().put("aggro", true);
 ```
 
-`platform().networkMetadataContract()` is the runtime handoff for viewer-facing metadata state. It gives a new viewer the full state they need at the start, then sends smaller dirty updates after that so the entity keeps looking correct without forcing plugin authors to think in raw version-specific transport details.
+The entity module has no viewer-facing metadata synchronization layer. There is no snapshot, no dirty delta, and no per-version network metadata contract in the public API. What it does give you is two small, well-separated data holders: immutable spawn data captured when the entity is created, and a mutable state bag carried by the live controlled entity. Those are the only metadata concepts plugin authors interact with, and both are version-independent.
 
 ## Why?
 
-Metadata synchronization exists because a viewer cannot make sense of an entity from half a story. When a player starts seeing a controlled entity, they need the full initial state, not just the last thing that changed. That includes watcher items such as name and visibility, living attributes, equipment, active effects, head rotation, and other related living metadata that affect what the viewer should see right now.
+A custom entity usually needs to remember things about itself. Where it came from, what tier it is, whether it is currently angry. The naive answer is to reach into version-specific internals and stash values there, which is exactly what this module is built to avoid. Instead it splits the problem into the part that is fixed at creation and the part that changes while the entity is alive.
 
-After that first publish, sending the whole state every time would be wasteful and harder to reason about. Later updates can usually be deltas. If only the custom name changed, the runtime can send the dirty watcher change instead of rebuilding every watcher item, attribute, and effect payload again.
+Spawn data is the fixed part. When you call one of the `spawn(...)` overloads you can attach arbitrary key/value pairs through the [Spawning and Controllers Explained](SpawningAndControllersExplained) builder. That data is frozen into an immutable `CustomEntityDataView` and travels with the spawn options, so a controller preparing the entity, or any later reader, sees the same values the caller supplied. It never changes after the spawn request is built.
 
-This also connects directly to [Packet and Tracker Control Explained](PacketAndTrackerControlExplained). Viewer lifecycle decides when someone starts or stops tracking an entity. Metadata synchronization is what keeps that viewer's state coherent once the entity is visible.
+Live state is the changing part. Every `ControlledEntity` exposes a mutable `CustomEntityState` bag through `state()`. This is where you keep values that evolve over the entity's lifetime, independent of the immutable spawn data that created it.
 
 ## How?
 
-Think of the process as a baseline followed by corrections.
+Think of it as two holders with different mutability and different lifetimes.
 
-`initialSnapshot(new BukkitMetadataSource(zombie, false))` builds the full metadata picture for the current entity state. In a typical metadata update flow, the spawned zombie is already an adult, has a visible custom name, carries a speed effect, and may wear an iron helmet. A new viewer needs all of that up front, plus the current head rotation and any passenger or vehicle relationship the runtime exposes through the same contract.
+`spawn.data("tier", 3)` on the `SpawnBuilder` records a value that becomes part of the immutable `SpawnOptions`. You read it back through `CustomEntityDataView`, which is exposed by `SpawnContext.data()` while a controller is being prepared and by `SpawnedEntity.data()` after the entity exists. The view is typed: `get(key, Class)` returns the value or `null`, `getRequired(key, Class)` throws when the key is missing, and a type mismatch throws `IllegalArgumentException` rather than handing back something of the wrong type. `contains(key)` and `asMap()` round out the read surface. Because the view is immutable, two readers can never disagree about what was spawned.
 
-`dirtyDelta(new BukkitMetadataSource(zombie, true))` is the later update path. When the scheduled change updates only the zombie's custom name, the dirty metadata delta contains just that changed watcher item. The runtime can keep the initial watcher count separate from the later dirty watcher count because those are different jobs: one creates the starting state, the other patches an already-known state.
+`entity.state().put("aggro", true)` writes to the mutable `CustomEntityState` bag. It mirrors the same typed accessors (`get`, `get(key, Class)`, `contains`, `asMap`) and adds `put` and `remove`. This is per-instance and changes as the entity runs. The state bag is reachable from any `ControlledEntity`, whether you got it from a `spawn(...)` call or by attaching to an existing entity with `get(entity)`.
 
-That split matters for replacement and attach flows too. If the runtime takes ownership of an existing Bukkit entity, or swaps the controlled view of something already in play, a new observer still needs a complete starting picture. That is why [Attaching and Wrapping Explained](AttachingAndWrappingExplained) matters here. Attaching is not only about getting a handle to the entity, it is also about making sure viewers receive a trustworthy baseline before later deltas start arriving.
+The split matters for attach flows too. If the runtime takes ownership of an existing Bukkit entity through `platform().get(entity)`, you get a `ControlledEntity` with its own `state()` bag. That entity was not created through your `spawn(...)` call, so it carries no spawn data of its own, but it still has a live state bag you can use. That is why [Attaching and Wrapping Explained](AttachingAndWrappingExplained) matters here: attaching gives you the same `state()` surface as spawning, just without the immutable spawn-data view that only a real spawn produces.
 
 ## Details
 
-### Walking through a metadata update flow
+### Spawn data: immutable and typed
 
-This kind of metadata update flow is useful because it stays small while still covering the categories plugin authors actually care about.
+`CustomEntityDataView` is the immutable holder. You never construct it directly in normal use; you populate it through `SpawnBuilder.data(key, value)` and read it through the view.
 
-- watcher items: the metadata source can expose the zombie's custom name, whether that name is visible, and whether the zombie is an adult
-- living attributes: the initial snapshot includes the zombie's max health attribute when it exists
-- equipment: the initial snapshot includes the iron helmet in the head slot
-- active effects: the initial snapshot includes the speed potion effect that was added during initialization
-- head rotation: the source reports the zombie's current yaw so viewers can see the correct facing direction
+- write at spawn time: `spawn.data("origin", "spawner-42")` and `spawn.data("tier", 3)` inside the `spawn(...)` customizer
+- read it back typed: `data.getRequired("tier", Integer.class)` returns `3`, or throws if the key is absent
+- read it back nullable: `data.get("origin", String.class)` returns the value or `null`
+- a wrong expected type throws `IllegalArgumentException`, so a mistyped read fails loudly instead of corrupting downstream logic
+- inspect it raw: `data.contains("tier")` and `data.asMap()` give an unmodifiable map view
 
-Only one of those categories changes later in the scenario. After a short delay, the custom name changes to `Metadata Dirty Zombie Updated`, and the dirty metadata delta reports the changed watcher item instead of repeating the full living metadata set. That is the practical rule: initial full state first, dirty metadata deltas later.
+Because the view is frozen when the spawn options are built, it is the right place for facts that define the entity, not for values that change while it lives.
 
-### Full initial state versus later deltas
+### Live state: mutable and per-instance
 
-A full initial state is about correctness for a viewer who knows nothing yet. If that viewer only received the later name change, they would still be missing the earlier custom-name visibility flag, the helmet, the speed effect, living attributes, and the entity's current head rotation. The initial snapshot fills in that whole picture.
+`CustomEntityState`, returned by `ControlledEntity.state()`, is the mutable counterpart.
 
-Later deltas are about keeping an already-synchronized viewer current. Once the baseline exists, only changed pieces need to move. That keeps plugin logic simpler because you can reason in terms of, "what changed since the viewer's last known good state?" instead of, "how do I rebuild the entire entity every time?"
+- store: `state().put("aggro", true)`
+- read typed: `state().get("aggro", Boolean.class)`
+- remove: `state().remove("aggro")` returns the previous value
+- snapshot: `state().asMap()` returns a copy of the current values
 
-### Why replacement and attach flows care
+This is where lifetime-changing values belong. The custom name shown to viewers, an aggro flag, a cooldown timer: anything that is true now but may not be true later.
 
-Replacement and attach flows are where metadata sync mistakes become obvious. If the runtime replaces the controlled backing state or attaches to an already-existing Bukkit entity, some viewers may be new to that managed lifecycle even if the entity itself is not new to the world. Those viewers still need the full metadata baseline before dirty metadata deltas make sense.
+### Spawn data versus live state
 
-That is why metadata synchronization sits beside [Attaching and Wrapping Explained](AttachingAndWrappingExplained) and [Packet and Tracker Control Explained](PacketAndTrackerControlExplained). The tracker side decides who is currently observing. The metadata contract decides what complete state those observers need first, and what smaller updates can safely follow.
+The practical rule is about who set the value and when. Spawn data answers "what was this entity created as?" and never changes. Live state answers "what is true about this entity right now?" and changes freely. Keeping the two apart means a controller can trust the spawn data as a stable baseline while still mutating the state bag every tick.
 
-### Why this matters for cross-version consistency
+A spawned entity gives you both, because `SpawnedEntity` extends `ControlledEntity`: `data()` for the frozen creation picture and `state()` for the evolving one. An attached entity gives you only `state()`, because there was no spawn request to capture immutable data from.
 
-The point of `EntityNetworkMetadataContract` is not to make plugin authors learn each server version's internal metadata layout. The point is to keep your code talking about stable categories, watcher items, living metadata, equipment, active effects, and head rotation, while the runtime assembles the right payload shape for the active adapter.
+### Why this is version-independent
 
-That is a big part of why the entity docs lean on [Entity Testing and Matrix Verification Explained](EntityTestingAndMatrixVerificationExplained). Metadata sync is easy to get "mostly right" on one server and still drift on another. A full initial snapshot and later dirty metadata deltas only help if they stay consistent across the supported version matrix. The runtime contract gives one user-facing place to reason about that behavior, even though the underlying version work changes under the hood.
+Neither holder knows anything about a specific server version. `CustomEntityDataView` and `CustomEntityState` are plain typed maps in `versions/api`, and the active per-version adapter never touches them. That is the whole point: your code reasons about stable string keys and Java types, while the [Version Support Explained](VersionSupportExplained) adapter layer handles the actual native entity behind the scenes.
+
+That separation is also why the entity docs lean on [Entity Testing and Matrix Verification Explained](EntityTestingAndMatrixVerificationExplained). The data and state model is shared code, verified by the module's JUnit suite (run with `mvn test`), so it behaves identically on every supported version. The version-specific work changes under the hood, but the data you store and read does not.

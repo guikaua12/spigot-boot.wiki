@@ -21,7 +21,7 @@ That matters because a template is immutable. You build it once, keep it as a re
 
 ## How?
 
-Start with `EntityTemplate.builder(id, baseType)` or the overload that also accepts the Bukkit class. You choose the logical base type first, optionally give the template a `CustomEntityId`, add the initializer that shapes the Bukkit view, and add controller or network-controller factories when the entity needs live behavior after spawn. When you want the spawn flow itself, [Spawning and Controllers Explained](SpawningAndControllersExplained) covers that side in detail.
+Start with `EntityTemplate.builder(id, baseType)` or the overload that also accepts the Bukkit class. You choose the logical base type first, optionally give the template a `CustomEntityId`, add the initializer that shapes the Bukkit view, and add a controller factory when the entity needs live behavior after spawn. When you want the spawn flow itself, [Spawning and Controllers Explained](SpawningAndControllersExplained) covers that side in detail.
 
 Use the two practical modes like this:
 
@@ -56,11 +56,11 @@ The rule of thumb is simple: if the blueprint has a name in your plugin's design
 
 ### Why controller factories are per-spawn
 
-Templates store factories, not shared controller instances. Both `SpawnControllerFactory` and `SpawnNetworkControllerFactory` are defined as creating the controller used for a single spawn, which means each spawned entity gets a fresh controller and, when present, a fresh network controller.
+Templates store factories, not shared controller instances. The one per-spawn controller-factory type, `SpawnControllerFactory` (its Javadoc reads "Creates the controller used for a single spawn"), is defined as creating the controller used for a single spawn, which means each spawned entity gets a fresh controller. There is also a deprecated legacy subtype, `EntityControllerFactory`, kept only for migration from the old custom-entity API.
 
 That per-spawn design avoids accidental state sharing between live entities. A controller usually needs spawn-specific context, references to the freshly spawned Bukkit entity, and internal state that should belong to only one runtime entity. Reusing one singleton controller across many entities would blur those boundaries and make entity behavior leak across spawns.
 
-This is also why inline spawn customization can safely override template behavior for one spawn. `SpawnBuilder` starts from the template's blueprint, lets you swap the initializer, controller factory, or network-controller factory for that call, and then turns the result back into the effective template for that spawn only.
+This is also why inline spawn customization can safely override template behavior for one spawn. `SpawnBuilder` starts from the template's blueprint, lets you swap the initializer (`initialize`) or the controller factory (`controller`) for that call (plus attach per-spawn metadata via `data`), and then turns the result back into the effective template for that spawn only.
 
 ### Where `CustomEntityDefinition` fits now
 

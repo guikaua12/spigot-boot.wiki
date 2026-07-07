@@ -120,8 +120,8 @@ public class PlaceholderAPIBridge { ... }
 The `value()` field takes an array of fully qualified class name strings (not class literals, because referencing the class literal would cause a `NoClassDefFoundError` before the condition ever runs). Class loading uses `ClassUtils.isPresent(className, classLoader)`, which:
 
 - caches results per classloader using a `WeakHashMap`
-- uses `Class.forName(name, false, classLoader)` so the class is not initialized
-- returns `false` for any `ClassNotFoundException` or linkage error
+- uses `classLoader.loadClass(name)` so the class is loaded but not initialized (no static initializers run)
+- returns `false` only for `ClassNotFoundException`; it does not catch `LinkageError`/`NoClassDefFoundError`, so any linkage error thrown while loading the class propagates out of the method instead of producing `false`
 
 All listed names must be loadable for the condition to pass.
 

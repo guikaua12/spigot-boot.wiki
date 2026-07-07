@@ -44,7 +44,7 @@ Resolves to `@RootCommand("myplugin")`.
 registry.register("version", () -> pluginMeta.getVersion());
 ```
 
-Dynamic values use a `Supplier<String>`, but the supplier is evaluated eagerly when `register()` is called by default. This is appropriate for values that are known at startup but not known at registration time.
+Dynamic values use a `Supplier<String>`. In `DefaultCommandReplacementRegistry` (the runtime implementation), the supplier is stored, not evaluated, when `register()` is called; it is invoked lazily on each `replace()` call, so it re-evaluates per resolution and reflects values that change after registration. This is appropriate for values that are known at startup but not known at registration time, as well as values that change later. (The plain `CommandReplacementRegistry` interface default method would evaluate the supplier eagerly once, but `DefaultCommandReplacementRegistry` overrides that path for lazy evaluation.)
 
 ### Cascade resolution
 
@@ -156,7 +156,7 @@ The optional `spigot-boot-commands-config-spigot` module adds a text resolver th
 
 ```xml
 <dependency>
-    <groupId>tech.guilhermekaua.spigotboot</groupId>
+    <groupId>tech.guilhermekaua.spigot-boot</groupId>
     <artifactId>spigot-boot-commands-config-spigot</artifactId>
     <version>${spigot-boot.version}</version>
 </dependency>

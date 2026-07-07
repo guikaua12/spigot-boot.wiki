@@ -78,7 +78,7 @@ This is the last phase where you can still register new bean definitions. The `B
 **What you can do here:**
 
 - Inspect the full definition set to make decisions about what else to register.
-- Call `beanRegistrar.register(...)` to add more definitions.
+- Call `beanRegistrar.registerDefinition(clazz, qualifier, primary)` to add a class-based definition, or `beanRegistrar.registerInstance(instance, qualifier, primary)` to register a ready instance.
 - Read from `BeanInstanceRegistry` only for beans that were explicitly pre-instantiated; most beans have not been created yet.
 
 **What you cannot do here:**
@@ -155,7 +155,7 @@ public class MyDefinitionAuditor implements BeanDefinitionsReadyListener {
                 .anyMatch(BeanDefinition::isPrimary);
 
         if (!hasOverride) {
-            beanRegistrar.register(MyDefaultImpl.class);
+            beanRegistrar.registerDefinition(MyDefaultImpl.class, null, false);
         }
     }
 }
@@ -220,13 +220,13 @@ The built-in `ShutdownExecutorServicesContextPreDestroyProcessor` is a `ContextP
 
 When `context.destroy()` is called (typically from `SpigotBoot.onDisable(plugin)`), the container runs these steps in order:
 
-1. Execute every registered shutdown hook (registered via `context.registerShutdownHook(...)`).
-2. Find all instantiated `ContextPreDestroyProcessor` beans and invoke them.
-3. Clear shutdown hooks.
+1. Invoke every bean's `@OnDisable` lifecycle callback (via `BeanLifecycleInvoker.invokeOnDisable`).
+2. Execute every registered shutdown hook (registered via `context.registerShutdownHook(...)`), then clear the hook list. Both happen inside the same `callShutdownHooks` step.
+3. Find all instantiated `ContextPreDestroyProcessor` beans and invoke them.
 4. Clear the `DependencyManager` registries.
 5. Set `initialized = false`.
 
-*Note:* `ContextLifecycle` does not currently drive the `DESTROY`, `PRE_DESTROY_PROCESSORS`, or `CLEARED` phase states that are defined in `ContextPhase`. Those constants exist in the enum but the destroy path in `PluginContext` is procedural rather than phase-driven.
+*Note:* `ContextLifecycle.destroy(...)` drives the destroy phase states defined in `ContextPhase`. It sets `currentPhase` to `DESTROY` before running the disable callbacks and shutdown hooks, to `PRE_DESTROY_PROCESSORS` before invoking the pre-destroy processors, and to `CLEARED` after clearing the `DependencyManager`. `PluginContext.destroy()` simply delegates to `lifecycle.destroy(...)` with three callbacks, so the phase transitions are driven by `ContextLifecycle`, not by procedural code in `PluginContext`.
 
 ## ContextManager and context identity
 

@@ -41,8 +41,13 @@ The dialect is resolved from the JDBC URL prefix at startup:
 | `jdbc:sqlite:...`    | `SQLiteDialect`                  |
 | Anything else        | Requires a custom `Dialect` bean |
 
-If your JDBC URL doesn't match any known prefix, the framework will start but will not provide a default dialect, you
-must register a custom one as a bean.
+If your JDBC URL doesn't match any known prefix (`jdbc:mysql`, `jdbc:mariadb`, `jdbc:sqlite`) and you have not registered
+a custom `Dialect` bean, the framework fails to start. The auto-configured dialect bean
+(`@Bean @ConditionalOnMissingBean(Dialect.class)`) calls `DialectResolver.resolve(...)`, which throws
+`IllegalArgumentException` ("No dialect found for JDBC URL: ...") for any unrecognized prefix. This bean is created
+eagerly during data-jdbc module initialization, so the exception aborts context startup. To use a non-built-in database
+you must register your own `Dialect` bean, which satisfies `@ConditionalOnMissingBean(Dialect.class)` so the default
+factory is never created and the resolver is never invoked.
 
 ## Shipped Dialects
 
@@ -179,8 +184,11 @@ public class PostgreSQLDialect implements Dialect {
 }
 ```
 
-The default `MySQLDialect` and `SQLiteDialect` beans are both registered with `@ConditionalOnMissingBean`. When your
-custom dialect bean is detected in the context, the default beans are not created. Your dialect takes priority
+The auto-configuration registers a single `Dialect` factory bean, `@Bean @ConditionalOnMissingBean(Dialect.class) public
+Dialect dialect(PersistenceConfig)`, which delegates to `DialectResolver.resolve(...)`. That resolver instantiates
+`new MySQLDialect()` or `new SQLiteDialect()` based on the JDBC URL prefix; the concrete dialect classes are not
+themselves registered as beans. When your custom dialect bean is present in the context, it satisfies
+`@ConditionalOnMissingBean(Dialect.class)`, so the default factory bean is not created and your dialect takes priority
 automatically.
 
 To use a custom dialect, you also need to add the corresponding JDBC driver as a dependency in your plugin's `pom.xml`
@@ -198,9 +206,10 @@ database that is neither MySQL/MariaDB nor SQLite:
 - **Any other JDBC-compatible database** - Oracle, SQL Server, CockroachDB, and so on. If it has a JDBC driver, you can
   use it with Spigot Boot by implementing `Dialect`.
 
-The rule is simple: if your JDBC URL prefix is not `jdbc:mysql:`, `jdbc:mariadb:`, or `jdbc:sqlite:`, you need a custom
-dialect. The framework will start without one but auto-DDL, pagination, and upsert will not work correctly because the
-SQL generation has no database-specific instructions to follow.
+The rule is simple: if your JDBC URL prefix is not `jdbc:mysql:`, `jdbc:mariadb:`, or `jdbc:sqlite:`, you must register a
+custom `Dialect` bean. There is no degraded or partial mode. If you do not register one, the framework will not start:
+`DialectResolver.resolve()` throws `IllegalArgumentException` ("No dialect found for JDBC URL: ...") while creating the
+default dialect bean during startup, which aborts context initialization.
 
 ## Dialect Interface Reference
 

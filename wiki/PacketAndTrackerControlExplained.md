@@ -2,73 +2,67 @@
 
 ```java
 platform.spawn(CustomEntityBaseType.ZOMBIE, Zombie.class, location, spawnBuilder -> {
-    spawnBuilder.initialize(entity -> entity.bukkitEntity().setCustomName("Viewer Cycle Zombie"));
-    spawnBuilder.networkController(context -> new EntityNetworkController<Zombie>() {
+    spawnBuilder.initialize(entity -> entity.bukkitEntity().setCustomName("Lifecycle Zombie"));
+    spawnBuilder.controller(context -> new EntityController<Zombie>() {
         @Override
-        public void onViewerAdded(@NotNull ControlledEntity<Zombie> entity, @NotNull Player viewer, @NotNull EntityNetworkState state) {
-            viewer.sendMessage("You started tracking " + entity.bukkitEntity().getName());
+        public void onRemove() {
+            // final cleanup when the entity leaves the world
         }
     });
 });
 ```
 
-`spawnBuilder.networkController` is the handoff point for packet publication and tracker decisions. It matters when your feature is about viewer lifecycle, packet publication, and observer coherence, not only about making an entity appear once.
+There is no public packet, tracker, or viewer-synchronization API in the versions module. The single customization surface for a live entity is its behavior controller, an `EntityController<T>` wired through `spawnBuilder.controller(...)`. This page explains what that controller can and cannot reach, and why the low-level tracker plumbing is deliberately kept internal.
 
 ## Why?
 
-This feature exists for the moments when plain spawning stops being enough. If you only need a mob to exist, Bukkit spawn logic is simpler. If you need to decide who starts seeing that entity, who stops seeing it, when resync packets should be published, and how removal stays coherent for every observer, packet and tracker control becomes the real feature.
+It is tempting to assume a custom-entity library hands you per-viewer packet hooks: who starts seeing the entity, who stops, when a resync packet should go out, how removal stays coherent for every observer. The versions module does not expose any of that. There is no `EntityNetworkController`, no `EntityNetworkState`, no `networkController()`, and no `onViewerAdded`/`onViewerRemoved` lifecycle. Those concepts simply do not exist in the API.
 
-That is why this page is about more than spawn and despawn. The runtime gives you a separate `EntityNetworkController` so the main entity controller can stay focused on behavior, while network publication logic lives in the place that already knows about viewers and synchronization state. [Spawning and Controllers Explained](SpawningAndControllersExplained) covers behavior ownership. This page covers the visibility and publication side.
+What the module does instead is replace the native entity handle with a hooked one and route the server's own native callbacks to a single `EntityController<T>`. The server keeps owning tracking, visibility, and packet publication exactly as it does for any vanilla entity. The only tracker manipulation in the codebase is internal, version-specific NMS reflection that re-registers the replacement handle in the server's native entity tracker so the swap stays transparent. That is plumbing, not a plugin-facing feature, and you do not interact with it directly.
 
-A viewer-cycle flow is the clearest practical anchor. It wires a network controller, records when a viewer is added, records when a viewer is removed, and then lets unbind account for the tracked viewers that still need coherent destroy handling. That is viewer lifecycle ownership in practice: not just "spawn a zombie," but "keep every observer's view of that zombie correct while tracking changes over time."
+So the honest framing for this page is: you control behavior, the server controls the network. [Spawning and Controllers Explained](SpawningAndControllersExplained) covers behavior ownership in depth. This page narrows in on the lifecycle-shaped hooks of that same controller, the ones closest to "the entity appeared, changed, or went away."
 
 ## How?
 
-Think of `EntityNetworkController` as the network-facing lifecycle for a live `ControlledEntity`, separate from the main behavior controller.
+Think of `EntityController<T>` as the native-hook lifecycle for a live `ControlledEntity`. It is one controller, not two, and it is supplied per spawn through `spawnBuilder.controller(SpawnControllerFactory<T>)`. The factory receives a read-only `SpawnContext<T>` and returns the controller instance.
 
-- `onBind` runs when the network controller is attached to the live entity and network state.
-- `onUnbind` runs when the controller is detached, which is the right moment for destroy accounting and final cleanup tied to tracked viewers.
-- `onTick` runs every tick for network-side decisions that depend on the current `EntityNetworkState`.
-- `onViewerAdded` runs when a player starts tracking the entity.
-- `onViewerRemoved` runs when a player stops tracking the entity.
+The hooks closest to lifecycle and presence are:
 
-That hook set is what makes viewer lifecycle a first-class concern instead of an afterthought. A plugin author can react when someone starts observing the entity, when they stop, and when the whole network binding is torn down. In a viewer-cycle flow, `onViewerAdded`, `onViewerRemoved`, and `onUnbind` matter because the problem is specifically about who is observing the entity and whether spawn and destroy behavior stay balanced.
+- `onSpawn(SpawnedEntity<T> entity)` runs after the entity has been spawned and initialized, with access to the live entity.
+- `onTick(EntityTickContext<T> context)` runs every native tick, which is where ongoing behavior decisions live.
+- `onCollide(EntityCollideContext<T> context)` runs when the entity collides with another entity.
+- `onPositionPassenger(EntityPositionPassengerContext<T> context)` runs when the entity positions its passenger.
+- `onInventoryChange(EntityInventoryChangeContext<T> context)` runs when an equipment or hand slot changes, with the slot and the previous and new items.
+- `onDie(EntityDieContext<T> context)` runs when the entity dies.
+- `onRemove(EntityRemoveContext<T> context)` runs when the entity is removed from the world, which is the right moment for final cleanup.
 
-The practical split is simple:
+That hook set is what makes entity lifecycle a first-class concern. A plugin author can react when the entity spawns, ticks, collides, changes equipment, dies, and is removed. There is no per-viewer callback because the module never takes ownership of viewer tracking from the server.
 
-- use the main entity controller for behavior such as movement, combat rules, or death-time effects
-- use the network controller for packet publication, viewer lifecycle, and synchronization decisions
+The practical rule is simple:
 
-That separation keeps network publication logic out of the main entity controller. You do not have to mix orbit math, death effects, or other gameplay behavior with rules about viewers, resync cadence, and packet thresholds.
+- use the controller for behavior such as movement, combat rules, equipment reactions, or death-time and removal-time effects
+- let the server handle packet publication, viewer tracking, and synchronization, exactly as it does for a vanilla entity
+
+That keeps your code out of the network layer entirely. You do not have to mix orbit math or death effects with packet thresholds or resync cadence, because there are no packet thresholds or resync cadence to mix with.
 
 ## Details
 
-### Viewer lifecycle is the real ownership boundary
+### The controller is the only customization boundary
 
-When a player starts tracking a controlled entity, the runtime treats that as a lifecycle change, not just a side effect. `onViewerAdded` is where you know a viewer has entered the observer set. `onViewerRemoved` is where you know they have left it. `onUnbind` is where the relationship ends for the controller itself.
+`ControlledEntity<T>` exposes a single controller through `controller()`, with `setController(EntityController<T>)` to swap it and `clearController()` to reset to the default pass-through controller. There is no second `networkController()` accessor. When you need to change how a live entity behaves, you replace its one controller; when you need it to behave like an unmodified entity, you clear it.
 
-That matters for coherence. If one player starts seeing the entity later than another, or stops seeing it earlier, the runtime still needs a consistent story for spawn, updates, and destroy behavior. A viewer-cycle flow exists to prove that this cycle stays balanced. Recording viewer adds, viewer removals, spawn counts, and destroy counts keeps the focus on observer coherence rather than just the initial appearance.
+That single-controller design is deliberate. The entity's behavior is yours to own; the entity's presence on the network stays the server's job. Keeping those apart is what lets the hooked-handle swap stay invisible to clients.
 
-### What the sync modes mean
+### Lifecycle hooks, not viewer hooks
 
-The built-in sync checks are user-facing heuristics for deciding which kind of update packet makes sense next.
+When the entity dies or is removed, the runtime gives you `onDie` and `onRemove`. These are the closest thing the API has to "the relationship is ending," and they are the right place for destroy-time accounting and final cleanup. They fire for the entity as a whole, not per observing player, because the module does not track observers itself.
 
-`absolute sync` is the full correction. Use it as the reset path when the live position has drifted too far from the last published position, or when enough time has passed that the runtime wants a fresh baseline again. It is the safe fallback that says, "here is the entity's exact current state again."
+If your mental model was "react when player X starts or stops seeing this entity," there is no hook for that here. Reframe the feature around entity lifecycle (`onSpawn`, `onTick`, `onDie`, `onRemove`) and let the server keep doing the per-viewer work it already does for every entity.
 
-`relative sync` is the cheaper incremental move. It is for small enough position changes where sending the delta is enough. That keeps ordinary movement updates lighter while still keeping viewers current.
+### Why tracker handling stays internal
 
-`rotation sync` is the orientation update. It is for yaw, pitch, and head yaw changes that matter to the viewer even when position has not changed enough to justify a movement resync.
+The module swaps the native entity handle for a hooked one and then re-registers that handle in the server's native entity tracker through version-specific reflection. That reflection exists only so the swap is seamless: clients keep tracking the same logical entity, and the server keeps publishing its updates normally. It is not configurable, not overridable, and not exposed. There are no relative, rotation, or velocity sync checks and no absolute resync interval to tune, because the module never re-implements the server's update path.
 
-`velocity sync` is the motion update. It is for velocity changes that are meaningful enough that observers should receive a new motion state instead of relying on the old one.
+### Where to go next
 
-### Why thresholds exist
-
-Thresholds exist so the runtime does not publish a packet every time a value wiggles by an amount players would not realistically notice. `EntityNetworkController` exposes checks for relative position, rotation, and velocity, plus an absolute resync interval. Together they answer a practical question: has this entity changed enough that observers need a new packet now?
-
-That is why the defaults use thresholds instead of treating every tiny delta as urgent. Small movement noise should not become packet spam. Bigger moves, larger angle changes, meaningful velocity changes, or a long enough gap since the last full correction should trigger the appropriate publication path. The result is user-facing coherence: viewers keep seeing the right thing, without forcing plugin authors to manually micromanage every network update.
-
-### Why the split belongs here
-
-`ControlledEntity` exposes both a main controller and a `networkController()`, and that split is deliberate. The main controller owns entity behavior. The network controller owns tracker and synchronization behavior. Keeping those concerns apart makes code easier to reason about and lets you change visibility or publication rules without rewriting the entity's core gameplay behavior.
-
-If your feature starts with "who should see this entity, when should they start or stop seeing it, and how should updates stay coherent for each viewer," start here. If it starts with "what should this entity do every tick," start with [Spawning and Controllers Explained](SpawningAndControllersExplained) and add packet and tracker control only when the viewer lifecycle becomes part of the feature.
+If your feature starts with "what should this entity do while it exists, and what should happen when it dies or is removed," you are in the right place: wire an `EntityController` through `spawnBuilder.controller(...)`. If it starts with "what should this entity look like when it appears," shape it in `spawnBuilder.initialize(...)` and see [Spawning and Controllers Explained](SpawningAndControllersExplained). There is no separate network or tracker control layer to add on top.

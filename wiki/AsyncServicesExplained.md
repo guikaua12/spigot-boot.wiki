@@ -77,7 +77,8 @@ If you want different default behavior, override `serviceAsyncExecutor()` with y
 If you want multiple executors, register additional `ExecutorService` beans and reference them by qualifier through
 `@Async("beanName")`.
 
-*Note:* `ServiceAsyncConfig` is in the `tech.guilhermekaua.spigotboot.core` package, which is always scanned.
+*Note:* `ServiceAsyncConfig` is in the `tech.guilhermekaua.spigotboot.core.service.configuration` package, a
+subpackage of the always-scanned `tech.guilhermekaua.spigotboot.core` tree, so it is auto-registered.
 You do not need to import or reference it explicitly.
 
 ## Executor shutdown on context destroy

@@ -125,10 +125,13 @@ meant to wrap other handlers instead of short-circuiting them, call `context.inv
 When the container determines that a bean needs a `ComponentProxy` (because a method handler applies to it), it
 creates a Javassist-based proxy subclass. Final classes cannot be subclassed.
 
-If the `BeanDefinition.requestedType` is an interface that the bean class implements, the proxy implements that
-interface instead of subclassing the concrete class, and final classes are handled cleanly.
+The interface fallback only kicks in when the concrete instance type is final. `resolveProxyType(...)` returns the
+concrete instance type as-is when it is not final. When it is final, it consults `definition.getType()` (the `type`
+field on `BeanDefinition`, not `requestedType`): if that `type` is an interface assignable from the instance, the proxy
+implements that interface instead of subclassing the final class.
 
-If no such interface is available and the class is final, container startup fails with an exception.
+If the class is final and `definition.getType()` is not a suitable interface, `resolveProxyType(...)` returns the final
+instance type and container startup fails with an `IllegalStateException` ("Cannot proxy final class: ...").
 
 The fix is to extract an interface for your class and ensure beans are injected using that interface type.
 
@@ -179,11 +182,6 @@ user-defined component.
 
 After full startup (once `SpigotBoot.initialize(...)` returns), nearly all scanned components are instantiated,
 so `getBeansByType(...)` behaves as expected at that point.
-
-## ListenerRegister annotation is unused
-
-The `@ListenerRegister` annotation is declared in core but no runtime code checks for it. Do not annotate
-components with it expecting any behavior. It has no effect.
 
 ## DependencyInjectType enum is unused
 

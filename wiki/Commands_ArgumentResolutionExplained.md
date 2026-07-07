@@ -130,12 +130,12 @@ These ship with the shared `spigot-boot-commands` module and work on any platfor
 | Type | Parsing | Default completion |
 |---|---|---|
 | `String` | Returns raw input. Supports greedy binding. | None |
-| `boolean` / `Boolean` | Accepts `true`, `false`, `yes`, `no`, `1`, `0` | `["true", "false"]` |
+| `boolean` / `Boolean` | Case-insensitive: `true`, `yes`, `on` are true; `false`, `no`, `off` are false. Anything else (including `1` and `0`) is rejected. | `["true", "false"]` |
 | `int` / `Integer` | `Integer.parseInt()` | None |
 | `long` / `Long` | `Long.parseLong()` | None |
 | `float` / `Float` | `Float.parseFloat()` | None |
 | `double` / `Double` | `Double.parseDouble()` | None |
-| Any `Enum` subclass | Case-insensitive `Enum.valueOf()` | All constant names, lowercased |
+| Any `Enum` subclass | Case-insensitive match over `getEnumConstants()` comparing `value.name().equalsIgnoreCase(input)` | All constant names, lowercased |
 | `UUID` | `UUID.fromString()` | None |
 
 ### Bukkit-specific resolvers
@@ -145,7 +145,7 @@ These ship with `spigot-boot-commands-spigot` and resolve Bukkit types. All have
 | Type | Resolution strategy | Default completion |
 |---|---|---|
 | `Player` | Exact name match, then fuzzy match via `Bukkit.matchPlayer()`. Rejects ambiguous fuzzy matches. | Online player names, filtered by `canSee()` visibility |
-| `OfflinePlayer` | Online exact match first, then `Bukkit.getOfflinePlayer(name)` with existence validation. | Offline player names (30s TTL cache, max 20 results) |
+| `OfflinePlayer` | Online exact match first, then `Bukkit.getOfflinePlayer(name)` with existence validation. | Offline player names from a 30s TTL cache, prefix-filtered (no result cap) |
 | `World` | `Bukkit.getWorld(name)` | All loaded world names |
 
 The `Player` resolver's fuzzy matching means a sender can type a partial name. If the partial matches exactly one online player, it resolves. If it matches multiple, the resolver rejects with an error rather than guessing.

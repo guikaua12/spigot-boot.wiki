@@ -101,16 +101,21 @@ and will UPDATE. Be intentional about when you set IDs.
 
 `update()` always updates:
 
-- Only columns annotated with `@Column` (including the ID column) are included in the UPDATE statement.
-- Relationship fields are never updated implicitly.
-- `@JoinColumn` columns are NOT included in UPDATE unless there is an explicit `@Column` field mapped to that same
-  column name.
+- All non-ID columns annotated with `@Column` are included in the UPDATE SET clause; the ID column is used in the
+  WHERE clause.
+- Relationship fields ARE updated implicitly when the `@ManyToOne` field is non-null. `update()` runs the same
+  `resolveImplicitManyToOneJoinColumns` logic as `insert()`, so a non-null relationship's `@JoinColumn`/FK columns are
+  appended to the UPDATE SET clause and persisted, even for FK columns with no explicit `@Column` field mapping.
+- An unmapped `@JoinColumn` is left out of the UPDATE only when the relationship field is `null`, or when that column
+  is already mapped as an explicit `@Column` (in which case the explicit column carries the value instead).
 
-This behavior prevents an extremely common bug: you load a `Player` without loading their `guild` (so `player.guild` is
-`null`), then update some unrelated field via `save()`. If `guild_id` were updated unconditionally, you'd silently null
-out the player's guild membership. We refuse to do that. If you need to update a FK column, map it explicitly as a
-`@Column` field.
-See [Entity Mapping Explained](DataJDBC_EntityMappingExplained#fk-column-mapping--when-to-add-an-explicit-column) for the
+This is the same null-out protection `insert()` uses: if you load a `Player` without loading their `guild` (so
+`player.guild` is `null`), then update some unrelated field via `save()`, `guild_id` is omitted from the UPDATE rather
+than written as `NULL`, so you don't silently null out the player's guild membership. But the FK is NOT "never updated":
+once the relationship field is set, calling `player.setGuild(other)` and `save()` writes the new `guild_id`. You only
+need an explicit `@Column` field to update the FK WITHOUT loading and setting the relationship object (for example via a
+`setGuildId` setter).
+See [Entity Mapping Explained](DataJDBC_EntityMappingExplained#fk-column-mapping---when-to-add-an-explicit-column) for the
 pattern.
 
 ## No Derived Query Methods
@@ -140,7 +145,10 @@ Both approaches make the query explicit and auditable.
 ## Repository Validation at Startup
 
 The framework validates every repository interface during the `MODULES` phase, before any of them are registered as
-beans. If validation fails, startup fails. This is preferable to a runtime error deep in a game session.
+beans. If a repository fails contract validation, startup does NOT fail. `JdbcRepositoryRegistry.initialize()` wraps
+each repository's initialization in a try/catch, logs the failure at `Level.SEVERE`, and continues with the rest. The
+invalid repository is simply skipped (never registered as a bean) and the server starts normally. The error only
+surfaces later, when code tries to inject or use the unregistered repository.
 
 Validation rules:
 

@@ -25,20 +25,20 @@ down to [`@Query`](DataJDBC_QueryMethodsExplained) for raw SQL.
 
 ## Filtering
 
-Call `.where("columnName")` to begin a filter condition. The argument is a **column name**, not a field name. After
-`.where()`, you call the comparison operator:
+Call `.where("name")` to begin a filter condition. The argument accepts **either the Java field name or the database
+column name**: the builder checks the field name first (taking precedence), then the column name, then falls back to
+using the string verbatim. So `.where("guildId")` (field) and `.where("guild_id")` (column) resolve to the same column.
+After `.where()`, you call the comparison operator:
 
 ```java
 .where("level").eq(10)       // level = 10
-.where("level").ne(10)       // level != 10
+.where("level").neq(10)      // level != 10
 .where("level").gt(10)       // level > 10
 .where("level").gte(10)      // level >= 10
 .where("level").lt(10)       // level < 10
 .where("level").lte(10)      // level <= 10
 .where("name").like("%ali%") // name LIKE '%ali%'
-.where("name").notLike("%x%") // name NOT LIKE '%x%'
 .where("status").in(List.of("ACTIVE", "PENDING"))   // status IN (...)
-.where("status").notIn(List.of("BANNED"))            // status NOT IN (...)
 .where("guild_id").isNull()                          // guild_id IS NULL
 .where("guild_id").isNotNull()                       // guild_id IS NOT NULL
 ```
@@ -67,20 +67,21 @@ standard SQL operator precedence (AND binds tighter). If you need explicit group
 
 ### Operator Reference
 
-| Method             | SQL Operator         |
-|--------------------|----------------------|
-| `eq(value)`        | `= ?`                |
-| `ne(value)`        | `!= ?`               |
-| `gt(value)`        | `> ?`                |
-| `gte(value)`       | `>= ?`               |
-| `lt(value)`        | `< ?`                |
-| `lte(value)`       | `<= ?`               |
-| `like(pattern)`    | `LIKE ?`             |
-| `notLike(pattern)` | `NOT LIKE ?`         |
-| `in(values)`       | `IN (?, ?, ...)`     |
-| `notIn(values)`    | `NOT IN (?, ?, ...)` |
-| `isNull()`         | `IS NULL`            |
-| `isNotNull()`      | `IS NOT NULL`        |
+These are all the comparison methods `WhereClause` exposes:
+
+- `eq(value)` generates `= ?`
+- `neq(value)` generates `!= ?`
+- `gt(value)` generates `> ?`
+- `gte(value)` generates `>= ?`
+- `lt(value)` generates `< ?`
+- `lte(value)` generates `<= ?`
+- `like(pattern)` generates `LIKE ?`
+- `in(values)` generates `IN (?, ?, ...)`
+- `isNull()` generates `IS NULL`
+- `isNotNull()` generates `IS NOT NULL`
+
+There is no `notLike` or `notIn` operator on the builder. To express a negated `LIKE` or `NOT IN`, drop down to [
+`@Query`](DataJDBC_QueryMethodsExplained) with raw SQL.
 
 ## Ordering
 
@@ -110,7 +111,7 @@ playerRepo.select()
     .fetchAll();
 ```
 
-This fetches rows 41–60 by level descending. For proper pagination with a total count, use `fetchPage()` instead.
+This fetches rows 41-60 by level descending. For proper pagination with a total count, use `fetchPage()` instead.
 
 ## Relationship Hydration - include()
 
@@ -206,7 +207,7 @@ Page<Player> page = playerRepo.select()
 
 List<Player> players = page.getContent();        // this page's results
 long total = page.getTotalElements();             // total matching rows, across all pages
-int totalPages = page.getTotalPages();            // computed: ceil(total / pageSize)
+long totalPages = page.getTotalPages();           // computed: ceil(total / pageSize)
 int pageNumber = page.getPageNumber();           // current page index (0-based)
 int pageSize = page.getPageSize();               // page size from the Pageable
 boolean hasMore = page.hasNext();

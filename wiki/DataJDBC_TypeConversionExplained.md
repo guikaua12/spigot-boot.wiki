@@ -25,7 +25,7 @@ single entity annotation.
 JDBC's `ResultSet` and `PreparedStatement` speak a limited set of Java types natively: `String`, `int`, `long`,
 `double`, `boolean`, `Date`, `Timestamp`, `BigDecimal`, and a few others. Modern Java APIs are not so limited. You have
 `UUID` (stored as a `VARCHAR(36)` string), `Instant` (stored as a `Timestamp`), `LocalDate` (stored as a JDBC `Date`),
-`Duration` (stored as milliseconds), and any number of domain value types your plugin defines.
+`Duration` (stored as nanoseconds via `Duration.toNanos()`), and any number of domain value types your plugin defines.
 
 Without converters, you would need to translate between your domain type and the JDBC type at every point in your code:
 when building queries, when reading results, when binding parameters. With converters, you declare the translation once,
@@ -46,7 +46,7 @@ automatically, you don't need to declare them.
 | `OffsetDateTime` | `String`             | ISO-8601 format via `toString()`.                                                                 |
 | `OffsetTime`     | `String`             | ISO-8601 format via `toString()`.                                                                 |
 | `ZonedDateTime`  | `String`             | ISO-8601 format via `toString()`.                                                                 |
-| `Duration`       | `Long`               | Milliseconds via `Duration.toMillis()`.                                                           |
+| `Duration`       | `Long`               | Nanoseconds via `Duration.toNanos()`. Reads back via `Duration.ofNanos(...)` from a `Number`, or from an ISO-8601/numeric `String`. |
 | `BigDecimal`     | `BigDecimal`         | Direct pass-through; converter normalizes null handling and type coercion.                        |
 | `BigInteger`     | `BigDecimal`         | Converted via `new BigDecimal(bigInteger)`.                                                       |
 | `Date`           | `java.sql.Timestamp` | `new Timestamp(date.getTime())`.                                                                  |

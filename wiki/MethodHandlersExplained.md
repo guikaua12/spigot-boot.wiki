@@ -57,7 +57,7 @@ There is nothing special to configure. Annotate your class, implement a handler 
 
 The three matching fields can be combined. When multiple fields are specified, all of them must match a given method for the handler to be applied (AND semantics, not OR).
 
-- `targetClass`: matches only methods on this exact class (or its proxied equivalent).
+- `targetClass`: matches methods on this class and on any subclass or interface implementation of it. Matching is instanceof-based (`targetClass.isInstance(self)` at invocation time, `targetClass.isAssignableFrom(beanClass)` in the proxy decider), so declaring a base class or interface as `targetClass` intercepts all of its subtypes, not only the exact class. The framework's own proxy of the bean is unwrapped to the original class before this comparison, so the proxy is treated as the bean class.
 - `classAnnotatedWith`: matches methods on any class that carries this annotation.
 - `methodAnnotatedWith`: matches only methods that carry this annotation.
 - `order`: controls handler precedence when multiple handlers match the same invocation. Lower values run first.
@@ -92,7 +92,7 @@ public Object cached(MethodHandlerContext context) throws Throwable {
 }
 ```
 
-Use `context.proceed()` when you need to inspect the raw target method metadata. Use `context.invokeNext()` when you want composition with other handlers.
+Both `context.thisMethod()` and `context.proceed()` are `@Deprecated`. They still return the reflected `Method` if you genuinely need to inspect the target method metadata, but they do not continue the handler chain. Handlers should call `context.invokeNext()` to continue execution and compose with other handlers.
 
 ## How proxying works
 
@@ -119,7 +119,7 @@ At invocation time, `ComponentProxy.invoke(...)` builds a `MethodHandlerContext`
 
 If a proxied bean's method returns `this` (the bean's own instance), the proxy intercepts the return value and substitutes itself instead. This prevents raw object leakage: callers always hold a reference to the proxy, not to the underlying target, so subsequent calls on the returned reference still pass through the proxy.
 
-`toString()` is special-cased in `ComponentProxy` and delegates directly to the underlying target without going through the handler dispatch loop.
+`toString()` is special-cased in `ComponentProxy.invoke(...)`: it returns early, bypassing the handler dispatch loop, but it does not delegate to the target's `toString()`. Instead it synthesizes a default identity string of the form `<targetSimpleName>@<hexHashCode>` (`invocationTarget.getClass().getSimpleName() + "@" + Integer.toHexString(invocationTarget.hashCode())`), so any custom `toString()` defined on the underlying target is ignored.
 
 ## MethodHandlerRegistry is static global state
 
@@ -131,7 +131,7 @@ After the clear, the second plugin's SCAN phase re-registers only its own handle
 
 This is a known architectural limitation. In a single-plugin environment it is irrelevant. In a multi-plugin setup using the same shaded library, the behavior is unpredictable and depends on initialization order.
 
-`ConditionDebugReport` has the same static-global property. See [Conditions Explained](ConditionsExplained) for the parallel concern.
+The conditions subsystem has a parallel concern, though it is structured differently: `ConditionEvaluator` holds a `private static ConditionDebugReport debugReport;` field, so the static-global state lives on `ConditionEvaluator` itself, not on `ConditionDebugReport` (which stores its evaluations in an ordinary instance field). Unlike `ConditionEvaluator`, `MethodHandlerRegistry` holds its static state directly on itself. See [Conditions Explained](ConditionsExplained) for the parallel concern.
 
 ## Handler chain and ordering
 

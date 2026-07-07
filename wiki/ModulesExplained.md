@@ -12,10 +12,13 @@ public class DatabaseModule implements Module {
     private ComponentRegistry componentRegistry;
 
     @Inject
-    private BeanDefinitionRegistry definitionRegistry;
+    private DependencyManager dependencyManager;
 
     @Override
     public void onInitialize(Context context) throws Exception {
+        // obtain the bean-definition registry from the injected DependencyManager
+        BeanDefinitionRegistry definitionRegistry = dependencyManager.getBeanDefinitionRegistry();
+
         DataSource dataSource = buildDataSource(context.getPlugin());
         context.registerBean(dataSource);
 
@@ -32,7 +35,7 @@ public class DatabaseModule implements Module {
 }
 ```
 
-This class uses `@Order` to declare its position in the load sequence, injects two container-internal registries via field injection, creates a `DataSource` that is not a scanned component, registers it so the rest of the application can inject it, and hooks shutdown to close the pool cleanly.
+This class uses `@Order` to declare its position in the load sequence, injects `ComponentRegistry` and the `DependencyManager` via field injection, creates a `DataSource` that is not a scanned component, registers it so the rest of the application can inject it, and hooks shutdown to close the pool cleanly. Note that `BeanDefinitionRegistry` is not itself a resolvable bean (the container never registers it), so you cannot field-inject it directly. Reach it through the injected `DependencyManager` via `dependencyManager.getBeanDefinitionRegistry()`, as shown above.
 
 ## The Module interface
 
@@ -137,7 +140,7 @@ SpigotBoot.builder(bootPlugin)
 
 ## The stereotype-on-module-class prohibition
 
-**Warning:** A module class must not be annotated with `@Component`, `@Service`, `@Configuration`, or any custom annotation that is meta-annotated with `@Component`. If it is, `ModuleRegistry` throws at startup when it detects the stereotype.
+**Warning:** A module class must not be annotated with `@Component`, `@Service`, or any custom annotation that is meta-annotated with `@Component`. If it is, `ModuleRegistry` throws at startup when it detects the stereotype. The check works by matching the module class against the set of discovered component annotations (`@Component` plus every annotation that is itself meta-annotated with `@Component`, such as `@Service`). `@Configuration` is not meta-annotated with `@Component` (it carries only the discovery-category marker), so it is not part of that set and does not trigger the throw. Still avoid it: a module class is not a configuration class, and mixing the two roles makes no sense.
 
 This is not a style preference. The module system and the component system use different registration paths. A class that participates in both would get registered twice in incompatible ways.
 

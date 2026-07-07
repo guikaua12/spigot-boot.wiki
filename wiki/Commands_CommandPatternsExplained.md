@@ -77,7 +77,7 @@ Validation rules for pipe aliases:
 
 ## `@DefaultCommand`
 
-Marks a method that executes when the root command is invoked with no subcommand arguments, or when no other subcommand pattern matches the input.
+Marks a method that executes when the root command is invoked with no subcommand arguments (zero args). It is not a fallback for unrecognized non-empty input. When the sender supplies arguments that match no subcommand pattern, the framework routes to the `@CatchUnknown` handler if one exists, otherwise it sends the `CommandMessages.unknownSubcommand()` response (plus the usage string if configured). The default command is never invoked in that case.
 
 ```java
 @CommandHandler
@@ -210,9 +210,11 @@ Two routes with identical literal and argument structure are rejected. The frame
 
 ### Ambiguous routes
 
-Routes with overlapping token-count ranges that cannot be distinguished by their literal segments are flagged as ambiguous. For example, `"set <value>"` and `"<action> <target>"` both accept exactly two tokens, and on input like `/root set foo`, the framework cannot determine which route to use.
+Two routes are flagged as ambiguous only when their token-count ranges overlap and `CommandRouteValidator.areAmbiguous` cannot pick a winner. That happens when each route is more specific than the other (each carries a distinguishing literal at a different position), or when neither route is more specific. A route that has a literal where the other has an argument at the same position wins, so the pair is left alone.
 
-The `CommandRouteValidator` detects these conflicts at startup and throws with a descriptive error message naming the conflicting routes.
+For example, `"set <value>"` and `"<action> <target>"` are not flagged: `"set <value>"` has a literal at position 0 while `"<action> <target>"` has an argument there, so the left route is strictly more specific and the plugin loads. On input like `/root set foo`, routing is deterministic, since `CommandDispatcher` ranks the route with more literal matches first (the `set` literal matches one token).
+
+A pair that the validator does reject is the cross-overload `"inspect <name> exact"` and `"inspect exact <name>"`: each is more specific than the other at a different position (the `exact` literal sits at position 2 in one route and position 1 in the other), so neither wins. `CommandRouteValidator` detects these conflicts at startup and throws with a descriptive error message naming the conflicting routes.
 
 ### Label collisions
 

@@ -55,8 +55,12 @@ public class DatabaseModule implements Module {
 }
 ```
 
-If `host` is null or `port` is 0, startup fails immediately with a `ValidationException` that names the exact field
-and constraint. The nested `PoolConfig` is validated because `pool` carries `@Valid`.
+With these annotations, only the null `host` aborts startup. `@NotNull` is fail-fast by default, so `validateOrThrow`
+throws a `ValidationException` that names the field and constraint. A `port` of 0 violates `@Range(min = 1, max = 65535)`,
+but `@Range` is not fail-fast, so `validateOrThrow` does not throw for it. The port error is only surfaced by the
+non-throwing `validate(config)` call through `result.errors()`. To make an invalid port abort startup you would need a
+fail-fast constraint (only `@NotNull` exposes a `failFast` attribute, defaulting to `true`) or to inspect
+`validate(config)` yourself. The nested `PoolConfig` is validated because `pool` carries `@Valid`.
 
 **Important:** The validator is not auto-applied anywhere in the container. Calling `validateOrThrow` is always
 your responsibility.
@@ -162,6 +166,12 @@ public interface Constraint<T> {
     boolean isValid(T value);
     String message(T value);
     boolean isFailFast();
+
+    // returns null by default; DefaultValidator overrides it to populate
+    // the suggested-fix portion of each ValidationError
+    default @Nullable String suggestedFix(@Nullable T value) {
+        return null;
+    }
 }
 ```
 
