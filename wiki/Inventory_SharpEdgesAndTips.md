@@ -31,7 +31,7 @@ The behaviors below are real, taken from the implementation, and each one has bi
 - **A safety floor force-cancels item-movement actions even if your handler un-cancels.** Collect-to-cursor, shift-moving an item out of the bottom inventory, and hotbar swaps that target the top container are always cancelled. You cannot accidentally open a dupe by calling `setCancelled(false)`.
 - **A double-click does not reach an untyped `onClick`.** Minecraft synthesizes a second collect-to-cursor event; without this rule a single user double-click would fire your handler twice. Register `onClick(ClickType.DOUBLE_CLICK, ...)` explicitly if you want to handle it.
 - **A throwing item function or `displayIf` freezes the slot at its previous content; it does not clear it.** A `displayIf` that returns false clears the slot. So a hidden component blanks, but a buggy one keeps showing the last good item, and the failure is logged.
-- **Known limitation: two pagination tokens targeting the same slot are not validated.** Their paint and click routing would mismatch. Keep one pagination per slot region.
+- **Two paginations cannot share a slot.** A target or frame slot already claimed by another pagination throws "slot ... is bound to two paginations" when the view opens. Give each pagination its own slot region.
 
 ## Layouts
 
@@ -52,6 +52,11 @@ The behaviors below are real, taken from the implementation, and each one has bi
 - **`refresh` invalidates the entire async cache.** The cache is keyed by offset and page size, and refresh clears all of it before reloading the current page. For lazy sources, `refresh` re-invokes your source function.
 - **`paginate(list)` copies the list once and shares an immutable source across viewers.** Later mutations of your list are never seen. For data that changes, use `paginate(ctx -> currentList())` and call `refresh(ctx)`.
 - **`paginate(list)` reads its list in the field initializer, before injected fields are assigned.** Java runs field initializers ahead of the constructor body, so passing an injected collaborator's data to the eager factory reads a still-null field. Source data from an injected service must use `paginate(ctx -> service.items())` or `paginateAsync(...)`, whose source runs per viewer at open time.
+- **`emptyStateItem` and the slotted `loadingItem(fn, slots)` need at least one slot.** There is no fill-all form: an empty slot array or a negative slot throws `IllegalArgumentException` at build, and a null item or array throws `NullPointerException`. To fill the whole layout instead, use `fallbackItem` or `loadingItem(fn)`.
+- **`emptyStateItem` triggers on the current page, not the whole source.** It paints only when the settled page has zero elements, so a partially filled last page shows no empty-state item, and on a fully empty page it suppresses the `fallbackItem` fill. It works on eager and async sources alike.
+- **The slotted `loadingItem(fn, slots)` is async-only and beats the empty-state frame.** It builds only on a `paginateAsync` source and throws `ViewConfigurationException` otherwise. While a load is in flight the loading frame wins, because a page in flight is not yet known to be empty.
+- **Empty-state and loading frame items are inert.** They are painted into the inventory, not registered as components, so a click on them follows the view's default policy rather than a handler. Put any clickable affordance on a separate component slot outside the pagination.
+- **Frame slots are absolute and may lie outside the layout, but must not collide.** A slot past the view's rows, a slot already bound to a component ("slot ... is bound to both a component and a pagination frame item"), or one owned by another pagination throws when the view opens. A frame slot that coincides with the pagination's own layout slots is allowed and is the usual centered-message case.
 
 ## Placeholders, titles, and threading
 

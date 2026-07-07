@@ -42,7 +42,7 @@ We move all of that behind a token. You describe the source, the slots, and how 
 
 A pagination is built by one of four `View` factories that each return a `PaginationBuilder`, which you finish with `build()`. Like state factories, these run in a field initializer or the constructor and throw if you call them after the view registers.
 
-The builder has a required core and optional extras. `itemRenderer(...)` is required and turns one element into one item; omitting it fails the `build()` with a message naming the view. The fill area is set by `layout(Layout)` for an explicit [fill order](Inventory_LayoutsExplained#the-layout-type-fill-order), or by `layoutChar(char)` to target a character in the view's [config layout](Inventory_LayoutsExplained#the-config-layout-naming-slots), which defaults to `'O'` when you set neither. `fallbackItem(Function<ViewContext, ItemStack>)` supplies the item painted into page slots that have no element (the tail of the last page); without it those slots are cleared.
+The builder has a required core and optional extras. `itemRenderer(...)` is required and turns one element into one item; omitting it fails the `build()` with a message naming the view. The fill area is set by `layout(Layout)` for an explicit [fill order](Inventory_LayoutsExplained#the-layout-type-fill-order), or by `layoutChar(char)` to target a character in the view's [config layout](Inventory_LayoutsExplained#the-config-layout-naming-slots), which defaults to `'O'` when you set neither. `fallbackItem(Function<ViewContext, ItemStack>)` supplies the item painted into page slots that have no element (the tail of the last page); without it those slots are cleared. When you instead want a single item shown only on a page that settled with no elements at all, rather than this fill of every page's empty tail, reach for [`emptyStateItem`](#empty-state-and-loading-frames).
 
 `itemRenderer` receives, in order, the context, a fresh [ItemComponentBuilder](Inventory_ComponentsExplained#the-builder) for the slot, the element's zero-based index within the current page, and the element itself:
 
@@ -116,7 +116,7 @@ private static CompletableFuture<PageResult<Integer>> loadPage(PageRequest reque
 }
 ```
 
-The async-only builder options are `loadingItem(Function)`, which fills every page slot while a load is pending; `onError(PaginationErrorCallback)`, which runs on the settle thread (the main thread under the default dispatcher) when a load fails for any reason, including a timeout; `requestTimeout(Duration)`, after which a pending request is failed with a `TimeoutException` and the future cancelled; `cacheTtl(Duration)`, which caches settled pages for that long; and `cacheMaxPages(int)`, which bounds the cache as an LRU and defaults to 128. All five are rejected on a non-async source at `build()`, and `cacheMaxPages` requires `cacheTtl`, since a cache with no expiry has nothing to bound.
+The async-only builder options are `loadingItem(Function)`, which fills every page slot while a load is pending, or its [slotted overload](#empty-state-and-loading-frames) which paints the loading item into chosen slots only; `onError(PaginationErrorCallback)`, which runs on the settle thread (the main thread under the default dispatcher) when a load fails for any reason, including a timeout; `requestTimeout(Duration)`, after which a pending request is failed with a `TimeoutException` and the future cancelled; `cacheTtl(Duration)`, which caches settled pages for that long; and `cacheMaxPages(int)`, which bounds the cache as an LRU and defaults to 128. All five are rejected on a non-async source at `build()`, and `cacheMaxPages` requires `cacheTtl`, since a cache with no expiry has nothing to bound.
 
 The reactive idiom extends to loading state. Because the pagination token changes when a load settles, a component that reads `isLoading(ctx)` and watches the token flips between a spinner and the real content on its own:
 
@@ -136,6 +136,31 @@ You can also read `lastError(ctx)`, which holds the most recent failure or null 
 The async source is careful about correctness under fast navigation. Each request gets a monotonically increasing id, and only the latest request's response is applied; a slow page two that returns after the player jumped to page five is discarded. A cache hit or an immediate failure settles synchronously, while a genuinely async completion is marshalled to the main thread by a settle dispatcher, so your renderer and error callback always run on the main thread under the default `BukkitSettleDispatcher`. The cache is keyed by offset and page size rather than by page number, which keeps it correct for scroll geometry where the same page number can mean different offsets.
 
 The request timeout uses a single shared daemon scheduler for the whole module. The [module's disable hook](Inventory_ViewsExplained#discovery-and-registration) shuts it down when your plugin unloads, so it does not outlive the plugin or pin its classloader, and it is recreated lazily the next time a timeout-bearing request runs. You never manage it.
+
+## Empty-state and loading frames
+
+```java
+private final Pagination<String> results = paginateAsync(this::search)
+        .layoutChar('O')
+        .itemRenderer((ctx, item, index, value) -> item.item(new ItemStack(Material.PAPER)))
+        .loadingItem(ctx -> new ItemStack(Material.CLOCK), 22)
+        .emptyStateItem(ctx -> new ItemStack(Material.BARRIER), 22)
+        .build();
+```
+
+The plain `fallbackItem` and `loadingItem(Function)` fill *every* uncovered slot of the layout, which is right for a dense grid of results but wrong for the common minimalist case: one centered "no results" barrier, or a single spinner in the middle of the chest while a query runs. The slotted forms above paint into exactly the slots you name and leave the rest of the layout empty, so slot 22 alone carries the message and the other thirteen stay blank.
+
+`emptyStateItem(Function, int... slots)` paints its item only when the current page settled with zero elements, and only into `slots`; a page that holds any element renders no empty-state item at all. That trigger is deliberately different from `fallbackItem`, which fills the empty tail of *every* page including a half-full last page, so the two are separate methods rather than one overloaded name. When you set both and a page comes back empty, the empty-state item takes its slots and the `fallbackItem` fill is suppressed for that paint, so you never get a lone barrier ringed by filler panes. `emptyStateItem` works on eager and async sources alike, the same as `fallbackItem`.
+
+`loadingItem(Function, int... slots)` is the slotted overload of [`loadingItem(Function)`](#asynchronous-pages): the same trigger, shown while an async load is in flight, restricting only where the item paints. Like the unslotted form it is async-only, so calling it on a `paginate`, `paginate(Function)`, or `paginateSource` builder fails the `build()` with a `ViewConfigurationException`. The unslotted `loadingItem(fn)` keeps its fill-every-slot behavior untouched; Java overload resolution picks the slotted method only when you pass an explicit slot list, so existing `loadingItem(fn)` calls are unaffected.
+
+Neither method has a no-slots form, because a slot list is the entire point of them. Passing an empty `slots` array, or any negative slot, throws `IllegalArgumentException`; a null item or null array throws `NullPointerException`. The item function is evaluated once per slot at paint time, so every slot receives its own fresh `ItemStack` and you never alias one mutable stack across several slots.
+
+The slots are absolute container slots, the same coordinate space as [`Layout.ofSlots`](Inventory_LayoutsExplained#the-layout-type-fill-order) and component slots, and they may point anywhere the view's rows reach, including outside the pagination's own fill layout: a footer message in slot 49 of a six-row chest whose pagination fills the rows above is fine. A slot beyond the view's bounds throws a `ViewConfigurationException` when the view opens. So does a frame slot that lands on a [static component](Inventory_ComponentsExplained) or on another pagination's slots, both covered under [sharp edges](Inventory_SharpEdgesAndTips#pagination); a frame slot that coincides with the pagination's own layout slots, the slot-22 case above, is the normal use and always allowed.
+
+When more than one frame could apply, the binding picks exactly one mode per repaint, in this order: a loading frame with slots first, then an empty-state frame with slots, then the ordinary page fill. Loading wins over empty because a page still in flight is not yet known to be empty, so you never flash a "no results" barrier mid-load. A single slot may back both features for one pagination, as slot 22 does above: it shows the spinner while loading, the barrier once the load settles with nothing, and a normal element or a cleared slot otherwise, with no validation error because the two modes never overlap in time.
+
+Frame items are decorative and inert, exactly like [`fallbackItem`](#declaring-a-pagination). They are painted straight into the inventory and never registered as element components, so a click on the barrier or the spinner resolves no component and falls through to the view's default [click policy](Inventory_ComponentsExplained#how-clicks-are-routed) rather than an element handler, even when the frame slot sits outside the layout. If the empty case needs a clickable affordance, a "search again" button when nothing matched, declare an ordinary [component](Inventory_ComponentsExplained) on a slot outside the pagination and gate its visibility on a [watched](Inventory_StateExplained#making-components-react) read of the token; the frame paints the message and the component carries the click.
 
 ## Writing a custom source
 
