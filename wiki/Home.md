@@ -156,4 +156,6 @@ For database access, see [Data JDBC Explained](DataJDBC_DataJdbcExplained). The 
 
 For typed configuration, see the [Config](Config_Home) section. The config-spigot module binds YAML into injectable config classes that stay live across reloads, with Bukkit type serializers, folder-based collections, and cross-config references.
 
+For the Bukkit-specific helpers that ship alongside the container, building items, translating colours, resolving sounds, scheduling on the right thread, and holding a temporary chat conversation with a player, read [Utilities Explained](UtilitiesExplained).
+
 For a complete understanding of how the container initializes, read [Lifecycle Explained](LifecycleExplained).

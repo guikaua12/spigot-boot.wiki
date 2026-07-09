@@ -15,6 +15,7 @@
 - [Validation Explained](ValidationExplained)
 - [Reload and Shutdown Explained](ReloadAndShutdownExplained)
 - [Spigot Integration Explained](SpigotIntegrationExplained)
+- [Utilities Explained](UtilitiesExplained)
 - [Sharp Edges & Tips](CoreSharpEdgesAndTips)
 
 </details>

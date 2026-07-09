@@ -216,14 +216,7 @@ guard resolves.
 
 ## Utilities in spigot-boot-core-spigot
 
-The `spigot-boot-core-spigot` artifact ships several Bukkit-specific utilities alongside the adapter layer:
-
-- `ColorUtil`: translates `&`-prefixed color codes and handles hex colors.
-- `ItemBuilder`: fluent builder for `ItemStack` construction with meta manipulation.
-- `ItemUtils`: common item inspection and comparison helpers.
-- `Utils`: miscellaneous Bukkit conveniences that do not fit the other categories.
-
-These are plain utility classes; they are not beans and are not managed by the container.
+The `spigot-boot-core-spigot` artifact ships several Bukkit-specific helpers alongside the adapter layer: `ItemBuilder` and `ItemUtils` for items, `ColorUtil` and `ChatMarkup` for coloured and interactive text, `SoundCompat` for cross-version sounds, `PlatformScheduler` for Folia-aware scheduling, `Utils` for miscellaneous conveniences, and `ChatUtils` for temporary player chat conversations. All of these have a dedicated page in [Utilities Explained](UtilitiesExplained). Apart from `PlatformScheduler`, which is an injected bean, they are plain helper classes the container does not manage.
 
 ## Maven dependency
 
