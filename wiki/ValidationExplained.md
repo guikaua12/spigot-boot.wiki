@@ -125,6 +125,48 @@ or a nested path when `@Valid` recurses into an embedded object.
 - Triggers recursive validation on the annotated field. The field itself is validated as a whole object, running
   all constraints defined on its fields.
 
+## Customizing the suggestion
+
+Every constraint annotation exposes a `suggestion` attribute (defaulting to `""`). When set, it replaces the
+built-in default suggestion that trails the message in a formatted error. It is used verbatim — no placeholder
+substitution, so `{value}` stays literal if you type it.
+
+```java
+public class GuiItemConfig {
+
+    @NotEmpty(message = "slots cannot be empty/unset.", suggestion = "Provide at least one slot index")
+    private int[] slots;
+
+    @Min(value = 1, suggestion = "Set at least one row")
+    private int rows;
+}
+```
+
+An unset `slots` then formats as:
+
+```
+[guiItem.slots] slots cannot be empty/unset. (was: []) - Suggestion: Provide at least one slot index
+```
+
+The built-in defaults, used when `suggestion` is left empty:
+
+| Annotation | Default suggestion |
+| --- | --- |
+| `@Min` | `Use a value >= <value>` |
+| `@Max` | `Use a value <= <value>` |
+| `@Range` | `Use a value between <min> and <max>` |
+| `@OneOf` | `Use one of: [<options>]` |
+| `@NotEmpty` | `Provide at least one value` |
+| `@AssertTrue` | `Ensure the assertion evaluates to true` |
+| `@AssertFalse` | `Ensure the assertion evaluates to false` |
+| `@NotNull`, `@Pattern`, `@Size` | none — no suggestion unless you set one |
+
+## How the invalid value is rendered
+
+`ValidationError.format()` prints the offending value in a `(was: ...)` segment. Arrays are rendered by their
+elements — `int[]{}` shows as `[]`, `String[]{"a", "b"}` as `[a, b]`, nested arrays deeply — instead of their JVM
+identity (`[I@7f80aba6`). Everything else uses its `toString()`; a `null` value shows as `null`.
+
 ## Superclass fields
 
 `DefaultValidator` uses `getDeclaredFields()` walking up the superclass chain, so constraints on fields declared
