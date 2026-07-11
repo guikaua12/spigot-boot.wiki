@@ -127,9 +127,12 @@ or a nested path when `@Valid` recurses into an embedded object.
 
 ## Customizing the suggestion
 
-Every constraint annotation exposes a `suggestion` attribute (defaulting to `""`). When set, it replaces the
-built-in default suggestion that trails the message in a formatted error. It is used verbatim — no placeholder
-substitution, so `{value}` stays literal if you type it.
+Every constraint annotation exposes a `suggestion` attribute that fills the `- Suggestion: ...` tail of a formatted
+error. Each annotation's default suggestion is declared as the `suggestion()` default on the annotation itself, so
+overriding it is just passing your own string. Set it to `""` to drop the suggestion entirely.
+
+Suggestions support the same `{...}` placeholders that `message()` supports on the same annotation, substituted at
+validation time:
 
 ```java
 public class GuiItemConfig {
@@ -137,29 +140,31 @@ public class GuiItemConfig {
     @NotEmpty(message = "slots cannot be empty/unset.", suggestion = "Provide at least one slot index")
     private int[] slots;
 
-    @Min(value = 1, suggestion = "Set at least one row")
+    @Min(value = 1, suggestion = "Use at least {value} row")
     private int rows;
 }
 ```
 
-An unset `slots` then formats as:
+A `rows` of 0 then formats as:
 
 ```
-[guiItem.slots] slots cannot be empty/unset. (was: []) - Suggestion: Provide at least one slot index
+[guiItem.rows] Value must be at least 1 (was: 0) - Suggestion: Use at least 1 row
 ```
 
-The built-in defaults, used when `suggestion` is left empty:
+The built-in defaults (each declared on its annotation's `suggestion()` default):
 
-| Annotation | Default suggestion |
-| --- | --- |
-| `@Min` | `Use a value >= <value>` |
-| `@Max` | `Use a value <= <value>` |
-| `@Range` | `Use a value between <min> and <max>` |
-| `@OneOf` | `Use one of: [<options>]` |
-| `@NotEmpty` | `Provide at least one value` |
-| `@AssertTrue` | `Ensure the assertion evaluates to true` |
-| `@AssertFalse` | `Ensure the assertion evaluates to false` |
-| `@NotNull`, `@Pattern`, `@Size` | none — no suggestion unless you set one |
+| Annotation | Default suggestion | Placeholders |
+| --- | --- | --- |
+| `@Min` | `Use a value >= {value}` | `{value}` |
+| `@Max` | `Use a value <= {value}` | `{value}` |
+| `@Range` | `Use a value between {min} and {max}` | `{min}`, `{max}` |
+| `@OneOf` | `Use one of: {value}` | `{value}` (the allowed values) |
+| `@NotEmpty` | `Provide at least one value` | none |
+| `@AssertTrue` | `Ensure the assertion evaluates to true` | none |
+| `@AssertFalse` | `Ensure the assertion evaluates to false` | none |
+| `@NotNull` | none | none |
+| `@Pattern` | none | `{value}` (the regex) when set |
+| `@Size` | none | `{min}`, `{max}` when set |
 
 ## How the invalid value is rendered
 
